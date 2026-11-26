@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+根工程通过 game-configs/<Game>/game.json 选择 UE4SS、mod 和测试。默认 Palworld。下文的玩法、部署与游戏内验证约定适用于 Palworld。PBZ 的构建和发布入口见 game-configs/PhantomBladeZero/BUILD.md。普通构建与本地测试不写入游戏。
+
 本文件为 Claude Code 在本仓库工作提供指引。面向最终用户的说明见 `README.md`；面向 Codex 的仓库级
 指引见 `AGENTS.md`（三者保持对齐，`AGENTS.md` 保留最完整的验证清单）。
 

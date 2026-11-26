@@ -1,0 +1,10 @@
+{
+  "source": "game-configs/PhantomBladeZero/RE-UE4SS",
+  "buildDirectory": "build/pbz",
+  "mods": {
+    "PBZEditor": "0.2.0"
+  },
+  "tests": [
+    "PBZItemTests"
+  ]
+}

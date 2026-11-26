@@ -1,9 +1,18 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([switch]$Update, [string]$Ref = 'main')
+param([switch]$Update, [string]$Ref = 'main', [string]$Game = 'Palworld')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'dependencies.ps1')
-$directory = Join-Path $PSScriptRoot '../RE-UE4SS'
+. (Join-Path $PSScriptRoot 'game.ps1')
+$root = Split-Path $PSScriptRoot -Parent
+$gameProfile = Get-GameProfile $root $Game
+$pinnedSetup = Join-Path $root "game-configs/$Game/scripts/setup.ps1"
+if (Test-Path -LiteralPath $pinnedSetup) {
+    if ($Update -or $PSBoundParameters.ContainsKey('Ref')) { throw "This game uses the repository's tested gitlink." }
+    & pwsh -NoProfile -File $pinnedSetup
+    exit $LASTEXITCODE
+}
+$directory = Join-Path $root $gameProfile.source
 if ([string]::IsNullOrWhiteSpace($Ref) -or $Ref.StartsWith('-')) { throw 'Specify a branch, tag, or commit.' }
 $created = -not (Test-Path -LiteralPath $directory)
 if (-not (Test-Path -LiteralPath $directory)) {

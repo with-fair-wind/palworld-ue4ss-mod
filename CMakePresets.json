@@ -28,6 +28,22 @@
         "value": "v143",
         "strategy": "external"
       }
+    },
+    {
+      "name": "pbz",
+      "inherits": "ninja-msvc-x64",
+      "binaryDir": "${sourceDir}/build/pbz",
+      "cacheVariables": {
+        "UE4SS_GAME": "PhantomBladeZero"
+      }
+    },
+    {
+      "name": "example",
+      "inherits": "ninja-msvc-x64",
+      "binaryDir": "${sourceDir}/build/example",
+      "cacheVariables": {
+        "UE4SS_GAME": "Example"
+      }
     }
   ],
   "buildPresets": [
@@ -45,6 +61,20 @@
       "configurePreset": "ninja-msvc-x64",
       "targets": [
         "deploy"
+      ]
+    },
+    {
+      "name": "pbz",
+      "configurePreset": "pbz",
+      "targets": [
+        "game-mods"
+      ]
+    },
+    {
+      "name": "example",
+      "configurePreset": "example",
+      "targets": [
+        "game-mods"
       ]
     }
   ]

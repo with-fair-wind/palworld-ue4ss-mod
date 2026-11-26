@@ -3,7 +3,7 @@
 function Invoke-DependencyGit {
     param([string[]]$Arguments)
     $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-    $gitRoot = Split-Path (Split-Path $git -Parent) -Parent
+    $gitRoot = Split-Path (Split-Path (Split-Path (& $git --exec-path) -Parent) -Parent) -Parent
     $oldPath = $env:PATH
     $oldLocale = $env:LC_ALL
     try {
@@ -13,9 +13,9 @@ function Invoke-DependencyGit {
         $env:LC_ALL = 'C'
         $bash = Join-Path $gitRoot 'bin/bash.exe'
         if (Test-Path -LiteralPath $bash) {
-            $output = & $bash --noprofile --norc -c 'export PATH="/mingw64/bin:/usr/bin:$PATH"; exec git "$@"' dependency-git @Arguments
+            $output = & $bash --noprofile --norc -c 'export PATH="/mingw64/bin:/usr/bin:$PATH"; exec git -c url.https://github.com/.insteadOf=git@github.com: "$@"' dependency-git @Arguments
         } else {
-            $output = & $git @Arguments
+            $output = & $git -c 'url.https://github.com/.insteadOf=git@github.com:' @Arguments
         }
     } finally {
         $env:PATH = $oldPath
@@ -41,8 +41,8 @@ function Sync-DependencyCommit {
     Assert-DependencyClean $Directory
 }
 function Get-DependencyCommit {
-    param([string]$Root)
-    $directory = Join-Path $Root 'RE-UE4SS'
+    param([string]$Directory)
+    if (-not (Test-Path -LiteralPath (Join-Path $Directory '.git'))) { throw 'Initialize UE4SS with setup.ps1.' }
     $actual = Invoke-DependencyGit @('-C', $directory, 'rev-parse', 'HEAD')
     Assert-DependencyClean $directory
     $status = Invoke-DependencyGit @('-C', $directory, 'submodule', 'status', '--recursive')

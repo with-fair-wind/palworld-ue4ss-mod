@@ -23,6 +23,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $RuntimeDirectory 'UE4SS.dll') -Path
     throw 'An existing UE4SS installation is required. Install the compatible runtime and game adaptation first.'
 }
 $info = Get-Content -LiteralPath (Join-Path $BuildDirectory 'deployment-build.json') -Raw | ConvertFrom-Json
+if (($info.game -and $info.game -cne 'Palworld') -or
+    [IO.Path]::GetFileName($info.modDll) -ine 'PalworldEditor.dll') {
+    throw 'The selected build is not a PalworldEditor build.'
+}
 $sources = @($info.runtimeDll, $info.modDll)
 $destinations = @((Join-Path $RuntimeDirectory 'UE4SS.dll'),
     (Join-Path $RuntimeDirectory 'Mods/PalworldEditor/dlls/main.dll'))

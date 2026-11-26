@@ -5,6 +5,7 @@ set(PALWORLD_UE4SS_DIR "" CACHE PATH "Actual UE4SS working directory (optional e
 function(palworld_add_deploy_target MOD_TARGET)
     find_program(PALWORLD_PWSH NAMES pwsh REQUIRED)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-build.json" CONTENT "{
+  \"game\": \"Palworld\",
   \"runtimeDll\": \"$<TARGET_FILE:UE4SS>\",
   \"modDll\": \"$<TARGET_FILE:${MOD_TARGET}>\"
 }

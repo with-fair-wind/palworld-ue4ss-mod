@@ -11,29 +11,15 @@ if(NOT MODE STREQUAL "fix" AND NOT MODE STREQUAL "check")
     message(FATAL_ERROR "RunClangFormat.cmake: MODE must be 'fix' or 'check'")
 endif()
 
-execute_process(
-    COMMAND "${GIT_EXECUTABLE}" -C "${SOURCE_DIR}" ls-files --
-        "*.c" "*.cc" "*.cpp" "*.cxx" "*.h" "*.hpp" "*.hxx"
-    OUTPUT_VARIABLE PALWORLD_FORMAT_FILES
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    COMMAND_ERROR_IS_FATAL ANY
-)
-
-if(PALWORLD_FORMAT_FILES STREQUAL "")
-    message(STATUS "No tracked C/C++ files found; nothing to format.")
-    return()
-endif()
-
-string(REPLACE "\r\n" "\n" PALWORLD_FORMAT_FILES "${PALWORLD_FORMAT_FILES}")
-string(REPLACE "\n" ";" PALWORLD_FORMAT_FILES "${PALWORLD_FORMAT_FILES}")
-
-set(PALWORLD_FORMAT_ABS_FILES "")
-foreach(file_path IN LISTS PALWORLD_FORMAT_FILES)
-    string(REPLACE "\\" "/" normalized_path "${file_path}")
-    if(NOT normalized_path MATCHES "^mods/")
-        continue()
-    endif()
-    list(APPEND PALWORLD_FORMAT_ABS_FILES "${SOURCE_DIR}/${normalized_path}")
+file(READ "${PROFILE}" profile_json)
+string(JSON count LENGTH "${profile_json}" mods)
+math(EXPR last "${count} - 1")
+foreach(i RANGE 0 ${last})
+    string(JSON mod MEMBER "${profile_json}" mods ${i})
+    file(GLOB_RECURSE files LIST_DIRECTORIES false
+        "${SOURCE_DIR}/mods/${mod}/*.c" "${SOURCE_DIR}/mods/${mod}/*.cc" "${SOURCE_DIR}/mods/${mod}/*.cpp" "${SOURCE_DIR}/mods/${mod}/*.cxx"
+        "${SOURCE_DIR}/mods/${mod}/*.h" "${SOURCE_DIR}/mods/${mod}/*.hpp" "${SOURCE_DIR}/mods/${mod}/*.hxx" "${SOURCE_DIR}/mods/${mod}/*.inl")
+    list(APPEND PALWORLD_FORMAT_ABS_FILES ${files})
 endforeach()
 
 if(NOT PALWORLD_FORMAT_ABS_FILES)

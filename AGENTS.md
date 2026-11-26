@@ -1,5 +1,7 @@
 # AGENTS.md
 
+根工程通过 game-configs/<Game>/game.json 选择 UE4SS、mod 和测试。默认 Palworld。下文的玩法、部署与游戏内验证约定适用于 Palworld。PBZ 的构建和发布入口见 game-configs/PhantomBladeZero/BUILD.md。普通构建与本地测试不写入游戏。
+
 This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
 
 > 本文件为 Codex 在本仓库中工作时提供指引，结构与 `CLAUDE.md` 对齐并保留最完整的验证清单。

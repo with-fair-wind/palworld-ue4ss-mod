@@ -1,8 +1,31 @@
-# Each mod lives in its own subdirectory. To add a new mod, drop its folder under
-# mods/ and add another add_subdirectory() line here.
-
-# Co-locate every mod's DLL with UE4SS.dll. RE-UE4SS sets CMAKE_RUNTIME_OUTPUT_DIRECTORY
-# only within its own scope, so without this mod DLLs would land in build/mods/<name>/.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/bin")
-
-add_subdirectory(PalworldEditor)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/lib")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/lib")
+add_custom_target(game-mods)
+add_custom_target(game-tests)
+string(JSON count LENGTH "${game_json}" mods)
+math(EXPR last "${count} - 1")
+foreach(i RANGE 0 ${last})
+    string(JSON mod MEMBER "${game_json}" mods ${i})
+    string(JSON version GET "${game_json}" mods "${mod}")
+    add_subdirectory("${mod}")
+    add_dependencies(game-mods "${mod}")
+    if(NOT TARGET "package-${mod}")
+        add_custom_target("package-${mod}"
+            COMMAND "${CMAKE_COMMAND}" "-DMOD=${mod}" "-DVERSION=${version}"
+                "-DGAME=${UE4SS_GAME}" "-DREVISION=${framework_commit}" "-DSOURCE_DIR=${framework_source}"
+                "-DDLL=$<TARGET_FILE:${mod}>" "-DOUT=${CMAKE_BINARY_DIR}/packages"
+                -P "${CMAKE_SOURCE_DIR}/cmake/PackageMod.cmake"
+            DEPENDS "${mod}" VERBATIM)
+    endif()
+endforeach()
+if(BUILD_TESTING)
+    string(JSON count LENGTH "${game_json}" tests)
+    if(count GREATER 0)
+        math(EXPR last "${count} - 1")
+        foreach(i RANGE 0 ${last})
+            string(JSON test_target GET "${game_json}" tests ${i})
+            add_dependencies(game-tests "${test_target}")
+        endforeach()
+    endif()
+endif()
