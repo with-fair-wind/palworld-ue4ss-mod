@@ -56,7 +56,7 @@ void test_disabling_requests_restore_then_record_clears() {
     static_cast<void>(ledger.begin_world(7));
     ledger.set_desired(true);
     static_cast<void>(ledger.begin_apply(7));
-    ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::succeeded, 32.5F);
+    CHECK(ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::succeeded, 32.5F));
 
     ledger.set_desired(false);
     CHECK(ledger.phase(7) == revive_timer::ReviveTimerRuntimePhase::restoring);
@@ -120,7 +120,7 @@ void test_failed_restore_keeps_responsibility() {
     static_cast<void>(ledger.begin_world(7));
     ledger.set_desired(true);
     static_cast<void>(ledger.begin_apply(7));
-    ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::succeeded, 32.5F);
+    CHECK(ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::succeeded, 32.5F));
     ledger.set_desired(false);
 
     CHECK(!ledger.complete_restore(false));
@@ -139,7 +139,7 @@ void test_retry_request_is_ignored_with_responsibility_or_safety() {
     static_cast<void>(ledger.begin_world(7));
     ledger.set_desired(true);
     static_cast<void>(ledger.begin_apply(7));
-    ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::rollbackFailed, 32.5F);
+    CHECK(ledger.complete_apply(7, revive_timer::ReviveTimerApplyOutcome::rollbackFailed, 32.5F));
     ledger.request_retry();
     CHECK(ledger.next_work(7, true) != revive_timer::ReviveTimerWork::apply);
 }

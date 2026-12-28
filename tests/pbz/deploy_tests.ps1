@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][string]$EvidenceDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $root 'game-configs/PhantomBladeZero/scripts/runtime.ps1')
+$buildRelative = (Get-GameProfile $root 'PhantomBladeZero').buildDirectory
 $fixture = Join-Path $root ('.qa-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $game = Join-Path $fixture 'game space'
 $destination = Join-Path $game 'platform/steam'
@@ -100,10 +101,10 @@ try {
     Put 'ue4ss/Mods/Other/sentinel.txt' 'keep other mod'
     $otherHash = Get-PBZHash (Join-Path $destination 'ue4ss/Mods/Other/sentinel.txt')
     $runtime = New-PBZRuntime $root ''
-    $runtimeFiles = @((Get-PBZRuntimeFiles $root (Join-Path $root 'build/pbz')).Keys) + @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
+    $runtimeFiles = @((Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)).Keys) + @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
     foreach ($relative in $runtimeFiles) { $null = $ownedFiles.Add((Join-Path $destination $relative)) }
     Case 'source staging hashes and exactly two enabled mods' {
-        $map = Get-PBZRuntimeFiles $root (Join-Path $root 'build/pbz')
+        $map = Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)
         foreach ($relative in $map.Keys) { Check ((Get-PBZHash (Join-Path $runtime $relative)) -ceq (Get-PBZHash $map[$relative])) "Staging hash $relative" }
         Check (([IO.File]::ReadAllText((Join-Path $runtime 'ue4ss/Mods/mods.txt'))) -ceq "Keybinds : 1`n") 'Unexpected mods.txt'
         Check ((Get-Item (Join-Path $runtime 'ue4ss/Mods/PBZEditor/enabled.txt')).Length -eq 0) 'Marker is not empty'
@@ -216,7 +217,7 @@ try {
         finally { [IO.File]::Copy((Join-Path $runtime 'ue4ss/MemberVariableLayout.ini'), (Join-Path $destination 'ue4ss/MemberVariableLayout.ini'), $true) }
     }
     foreach ($mutation in @(
-        @{name='build receipt'; relative='build/pbz/build-info.json'; pattern='Invalid or stale'; transform={param($s) $s.Replace('PBZ-source-build', 'wrong-purpose')}},
+        @{name='build receipt'; relative="$buildRelative/build-info.json"; pattern='Invalid or stale'; transform={param($s) $s.Replace('PBZ-source-build', 'wrong-purpose')}},
         @{name='source hash'; relative='mods/PBZEditor/src/dllmain.cpp'; pattern='Source changed'; transform={param($s) $s + "`n"}},
         @{name='profile hash'; relative='game-configs/PhantomBladeZero/MemberVariableLayout.ini'; pattern='Profile hash mismatch'; transform={param($s) $s + "`n"}}
     )) {
@@ -231,7 +232,7 @@ try {
         }
     }
     Case 'build DLL hash refusal before writes' {
-        $path = Join-Path $root 'build/pbz/Game__Shipping__Win64/bin/PBZEditor.dll'
+        $path = Join-Path $root "$buildRelative/Game__Shipping__Win64/bin/PBZEditor.dll"
         $bytes = [IO.File]::ReadAllBytes($path)
         try { [IO.File]::WriteAllText($path, 'changed'); Expect-Failure { Deliver } 'Build artifact changed' | Out-Null; Assert-Old }
         finally { [IO.File]::WriteAllBytes($path, $bytes) }
