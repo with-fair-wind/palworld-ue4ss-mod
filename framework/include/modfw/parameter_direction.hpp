@@ -3,13 +3,11 @@
  * @brief UFunction 参数方向（输入/输出/返回值）的纯标志判断，与 Unreal 类型解耦以便单测。
  * @details Unreal 反射参数同时携带 CPF_Parm/CPF_OutParm/CPF_ConstParm/CPF_ReturnParm 的
  *          组合位；`const T&` 可能同时带 CPF_ConstParm、CPF_ReferenceParm 与 CPF_OutParm，
- *          语义仍是只读输入。本头文件只接收布尔标志，由
- *          `common/game_reflection.hpp` 的 FProperty 包装函数映射调用，两者是同一反射
- *          原语组件的"可测子段 + Unreal 包装"成对切片，不独立承载业务。
+ *          语义仍是只读输入。本头文件只接收布尔标志，由各游戏反射适配层映射。
  */
 #pragma once
 
-namespace pal_game {
+namespace modfw {
 
 /**
  * @brief 判断参数标志组合是否表示"输入参数"。
@@ -53,4 +51,4 @@ namespace pal_game {
     return parm && returnParm;
 }
 
-}  // namespace pal_game
+}  // namespace modfw

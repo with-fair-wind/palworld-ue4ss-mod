@@ -1,9 +1,11 @@
 @{
     'mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/dllmain.cpp.obj' = @(
+        'framework/include/modfw/pin_module.hpp'
         'mods/PBZEditor/inc/items/item_editor.hpp'
         'mods/PBZEditor/src/items/item_runtime.hpp'
     )
     'mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/items/item_runtime.cpp.obj' = @(
+        'framework/include/modfw/parameter_direction.hpp'
         'mods/PBZEditor/inc/items/item_editor.hpp'
         'mods/PBZEditor/src/items/item_runtime.hpp'
     )

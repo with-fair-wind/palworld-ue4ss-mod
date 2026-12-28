@@ -13,7 +13,10 @@ set(profile "${game_dir}/game.json")
 if(NOT EXISTS "${profile}")
     message(FATAL_ERROR "Unknown UE4SS game profile: ${UE4SS_GAME}")
 endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${profile}")
+set(profile_reader "${CMAKE_SOURCE_DIR}/scripts/game.ps1")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${profile}" "${profile_reader}")
+execute_process(COMMAND "${FRAMEWORK_PWSH}" -NoProfile -File "${profile_reader}"
+    -ValidateGame "${UE4SS_GAME}" COMMAND_ERROR_IS_FATAL ANY)
 file(READ "${profile}" game_json)
 string(JSON dependency GET "${game_json}" source)
 set(framework_source "${CMAKE_SOURCE_DIR}/${dependency}")
@@ -22,6 +25,10 @@ if(NOT EXISTS "${framework_source}/.git" OR NOT EXISTS "${framework_source}/CMak
 endif()
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${framework_source}" rev-parse HEAD
     OUTPUT_VARIABLE framework_commit OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+string(JSON pinned ERROR_VARIABLE no_pin GET "${game_json}" commit)
+if(NOT no_pin AND NOT pinned STREQUAL framework_commit)
+    message(FATAL_ERROR "UE4SS differs from game.json. Run setup -Update.")
+endif()
 # setup selects a detached commit; changing it must also recheck native Ninja builds.
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${framework_source}" rev-parse --absolute-git-dir
     OUTPUT_VARIABLE git_dir OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
@@ -33,6 +40,11 @@ if((DEFINED PALWORLD_CONFIGURED_UE4SS_COMMIT AND NOT PALWORLD_CONFIGURED_UE4SS_C
 endif()
 set(CONFIGURED_GAME "${UE4SS_GAME}" CACHE INTERNAL "Configured game")
 set(CONFIGURED_UE4SS_COMMIT "${framework_commit}" CACHE INTERNAL "Configured UE4SS revision")
+string(JSON strategy GET "${game_json}" dependency)
+if(strategy STREQUAL "gitlink")
+    execute_process(COMMAND "${FRAMEWORK_PWSH}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/setup.ps1"
+        -Game "${UE4SS_GAME}" -VerifyOnly COMMAND_ERROR_IS_FATAL ANY)
+endif()
 if(EXISTS "${game_dir}/configure.cmake")
     include("${game_dir}/configure.cmake")
 endif()
@@ -40,6 +52,6 @@ if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR STREQUAL "
     include(cmake/MSVCHeaderDependencies.cmake)
 endif()
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Keep populated revisions")
-include(cmake/PalworldTooling.cmake)
+include(cmake/Tooling.cmake)
 add_subdirectory("${framework_source}" RE-UE4SS)
 add_subdirectory(mods)

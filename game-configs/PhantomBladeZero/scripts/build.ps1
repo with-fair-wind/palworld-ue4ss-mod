@@ -56,7 +56,7 @@ function Get-BuildSourceHashes {
 . (Join-Path $PSScriptRoot 'runtime.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $triplet = 'Game__Shipping__Win64'
-if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root 'build/pbz' }
+if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root (Get-GameProfile $root 'PhantomBladeZero').buildDirectory }
 if (-not [IO.Path]::IsPathRooted($BuildDirectory)) { $BuildDirectory = Join-Path $root $BuildDirectory }
 $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory).TrimEnd('\', '/')
 $buildRoot = [IO.Path]::GetFullPath((Join-Path $root 'build'))
@@ -75,7 +75,7 @@ $receipt = Join-Path $BuildDirectory 'build-info.json'
 if (Test-Path -LiteralPath $receipt) { Remove-Item -LiteralPath $receipt -Force }
 try {
     if ($Jobs -lt 1 -or $Jobs -gt 64) { throw 'Jobs must be between 1 and 64.' }
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'setup.ps1') -VerifyOnly
+    & pwsh -NoProfile -File (Join-Path $root 'scripts/setup.ps1') -Game PhantomBladeZero -VerifyOnly
     if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed.' }
     $sourceHashes = Get-BuildSourceHashes -Root $root
     $inputs = Get-PBZProfile -Root $root
@@ -131,15 +131,13 @@ try {
     if ($PreflightOnly) { return }
     Push-Location $root
     try {
-        $pwshPath = (Get-Command pwsh.exe -CommandType Application | Select-Object -First 1).Source
-        Invoke-BuildCommand -Command 'cmake' -Arguments @('--preset', 'pbz', '-B', $BuildDirectory, "-DPBZ_PWSH=$pwshPath")
+        Invoke-GameConfigure -Game PhantomBladeZero -BuildDirectory $BuildDirectory -Testing
         Assert-MsvcDependencyPrefix -BuildDirectory $BuildDirectory
         if ($ConfigureOnly) { return }
-        Invoke-BuildCommand -Command 'cmake' -Arguments @('--build', $BuildDirectory, '--parallel', "$Jobs", '--target', 'format-check', 'UE4SS', 'proxy', 'PBZEditor', 'PBZItemTests')
+        Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target UE4SS,proxy,game-mods -Test
         Assert-ModHeaderDependencies -BuildDirectory $BuildDirectory -Headers $headers
-        Invoke-BuildCommand -Command 'ctest' -Arguments @('--test-dir', $BuildDirectory, '--output-on-failure')
     } finally { Pop-Location }
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'setup.ps1') -VerifyOnly
+    & pwsh -NoProfile -File (Join-Path $root 'scripts/setup.ps1') -Game PhantomBladeZero -VerifyOnly
     if ($LASTEXITCODE -ne 0) { throw 'Source verification failed after build.' }
     if ((Get-BuildSourceHashes -Root $root | ConvertTo-Json -Depth 8 -Compress) -cne
         ($sourceHashes | ConvertTo-Json -Depth 8 -Compress)) { throw 'Project build sources changed during compilation.' }

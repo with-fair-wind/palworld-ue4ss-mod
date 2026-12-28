@@ -18,7 +18,8 @@
         "CMAKE_BUILD_TYPE": "Game__Shipping__Win64",
         "CMAKE_C_COMPILER": "cl.exe",
         "CMAKE_CXX_COMPILER": "cl.exe",
-        "CMAKE_ASM_MASM_COMPILER": "ml64.exe"
+        "CMAKE_ASM_MASM_COMPILER": "ml64.exe",
+        "UE4SS_GAME": "Palworld"
       },
       "architecture": {
         "value": "x64",
@@ -52,8 +53,7 @@
       "configurePreset": "ninja-msvc-x64",
       "jobs": 0,
       "targets": [
-        "UE4SS",
-        "PalworldEditor"
+        "game-mods"
       ]
     },
     {

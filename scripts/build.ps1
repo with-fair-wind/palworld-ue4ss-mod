@@ -4,6 +4,7 @@ param(
     [string]$BuildDirectory,
     [string[]]$Target = @('game-mods'),
     [string[]]$CMakeArguments = @(),
+    [ValidateRange(1,64)][int]$Jobs = 4,
     [switch]$ConfigureOnly,
     [switch]$PreflightOnly,
     [switch]$Test,
@@ -26,13 +27,8 @@ $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 Assert-BuildCache -BuildDirectory $BuildDirectory
 Push-Location $root
 try {
-    Invoke-BuildCommand -Command 'cmake' -Arguments (@('--preset', 'ninja-msvc-x64', '-B', $BuildDirectory, "-DUE4SS_GAME=$Game") + $CMakeArguments)
+    $testing = $Test -or ($Target -like 'package-*') -or ($Target -contains 'game-check')
+    Invoke-GameConfigure -Game $Game -BuildDirectory $BuildDirectory -Extra $CMakeArguments -Testing:$testing
     if ($ConfigureOnly) { return }
-    if ($Test) {
-        $Target = @($Target) + @('format-check', 'game-tests')
-    }
-    Invoke-BuildCommand -Command 'cmake' -Arguments (@('--build', $BuildDirectory, '--target') + $Target)
-    if ($Test) {
-        Invoke-BuildCommand -Command 'ctest' -Arguments @('--test-dir', $BuildDirectory, '--output-on-failure')
-    }
+    Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $Target -Test:$Test
 } finally { Pop-Location }

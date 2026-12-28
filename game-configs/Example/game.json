@@ -1,10 +1,9 @@
 {
+  "schemaVersion": 1,
+  "dependency": "checkout",
   "source": "build/dependencies/Example",
   "buildDirectory": "build/example",
   "mods": {
     "ExampleMod": "0.1.0"
-  },
-  "tests": [
-    "ExampleModTests"
-  ]
+  }
 }

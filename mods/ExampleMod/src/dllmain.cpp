@@ -5,7 +5,7 @@ class ExampleMod final : public RC::CppUserModBase {
 public:
     ExampleMod() {
         ModName = STR("ExampleMod");
-        ModVersion = STR("0.1.0");
+        ModVersion = STR("") MODFW_VERSION;
     }
 };
 }  // namespace

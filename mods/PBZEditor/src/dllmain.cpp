@@ -10,23 +10,15 @@
 #include <UE4SSProgram.hpp>
 #include <Unreal/Hooks/Hooks.hpp>
 #include <Unreal/UEngine.hpp>
-#include <Windows.h>
 #include <imgui.h>
 #include <items/item_editor.hpp>
+#include <modfw/pin_module.hpp>
 
 #include "items/item_runtime.hpp"
 #include "items/item_ui.hpp"
 
 namespace {
 using namespace RC::Unreal;
-
-/** Keep callback/destructor code mapped while upstream asynchronously collects closures. */
-[[nodiscard]] auto pin_module() noexcept -> bool {
-    HMODULE module{};
-    return GetModuleHandleExW(
-               GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-               reinterpret_cast<LPCWSTR>(&pin_module), &module) != FALSE;
-}
 
 auto lifetime_error() noexcept -> void {
     try {
@@ -43,11 +35,11 @@ public:
         : state_(std::make_shared<pbz::items::EditorState>()),
           runtime_(std::make_shared<pbz::items::ItemRuntime>(state_)),
           ui_(std::make_shared<pbz::items::ItemUi>()) {
-        if (!pin_module()) {
+        if (!modfw::pin_current_module()) {
             throw std::runtime_error("Cannot pin PBZEditor callback code.");
         }
         ModName = STR("PBZEditor");
-        ModVersion = STR("0.2.0");
+        ModVersion = STR("") MODFW_VERSION;
         ModDescription = STR("Phantom Blade Zero inventory quantity editor");
         ModAuthors = STR("Local development");
     }
@@ -93,8 +85,8 @@ public:
                     throw std::runtime_error("Missing item lifetime callback.");
                 }
             }
-            RC::Output::send<RC::LogLevel::Verbose>(
-                STR("PBZEditor loaded (v0.2.0); item work is explicit, no idle reflection.\n"));
+            RC::Output::send<RC::LogLevel::Verbose>(STR("PBZEditor loaded (v") MODFW_VERSION STR(
+                "); item work is explicit, no idle reflection.\n"));
         } catch (...) {
             static_cast<void>(shutdown());
             lifetime_error();

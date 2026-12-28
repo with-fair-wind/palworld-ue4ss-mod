@@ -20,19 +20,19 @@ endif()
 # header that is not part of this build. Clang 22 also diagnoses an enum bitwise
 # operation in a vendored Unreal header as an error. Keep project checks enabled,
 # but make the third-party headers parse with the same intent as the MSVC build.
-set(PALWORLD_TIDY_EXTRA_ARGS
+set(MODFW_TIDY_EXTRA_ARGS
     -extra-arg=-U__clang_analyzer__
     -extra-arg=-Wno-enum-enum-conversion
 )
 if(MODE STREQUAL "fix")
-    list(APPEND PALWORLD_TIDY_EXTRA_ARGS -fix)
+    list(APPEND MODFW_TIDY_EXTRA_ARGS -fix)
 endif()
 if(WARNINGS_AS_ERRORS)
-    list(APPEND PALWORLD_TIDY_EXTRA_ARGS -warnings-as-errors=*)
+    list(APPEND MODFW_TIDY_EXTRA_ARGS -warnings-as-errors=*)
 endif()
 
-string(REPLACE "\\" "/" PALWORLD_SOURCE_DIR_NORMALIZED "${SOURCE_DIR}")
-set(PALWORLD_SOURCE_FILTER "${PALWORLD_SOURCE_DIR_NORMALIZED}/mods/.*")
+string(REPLACE "\\" "/" MODFW_SOURCE_DIR_NORMALIZED "${SOURCE_DIR}")
+set(MODFW_SOURCE_FILTER "${MODFW_SOURCE_DIR_NORMALIZED}/mods/.*")
 
 if(NOT WIN32)
     get_filename_component(CLANG_TIDY_DIR "${CLANG_TIDY}" DIRECTORY)
@@ -44,57 +44,57 @@ if(NOT WIN32)
 
     if(EXISTS "${RUN_CLANG_TIDY_CANDIDATE}")
         include(ProcessorCount)
-        ProcessorCount(PALWORLD_TIDY_JOBS)
-        if(PALWORLD_TIDY_JOBS EQUAL 0)
-            set(PALWORLD_TIDY_JOBS 4)
+        ProcessorCount(MODFW_TIDY_JOBS)
+        if(MODFW_TIDY_JOBS EQUAL 0)
+            set(MODFW_TIDY_JOBS 4)
         endif()
 
         execute_process(
             COMMAND "${RUN_CLANG_TIDY_CANDIDATE}"
                 -p "${BUILD_DIR}"
                 -clang-tidy-binary "${CLANG_TIDY}"
-                -j ${PALWORLD_TIDY_JOBS}
+                -j ${MODFW_TIDY_JOBS}
                 -quiet
-                ${PALWORLD_TIDY_EXTRA_ARGS}
-                "${PALWORLD_SOURCE_FILTER}"
+                ${MODFW_TIDY_EXTRA_ARGS}
+                "${MODFW_SOURCE_FILTER}"
             COMMAND_ERROR_IS_FATAL ANY
         )
         return()
     endif()
 endif()
 
-file(READ "${BUILD_DIR}/compile_commands.json" PALWORLD_COMPILE_COMMANDS)
-string(JSON PALWORLD_COMPILE_COMMANDS_LENGTH
+file(READ "${BUILD_DIR}/compile_commands.json" MODFW_COMPILE_COMMANDS)
+string(JSON MODFW_COMPILE_COMMANDS_LENGTH
     ERROR_VARIABLE json_error
-    LENGTH "${PALWORLD_COMPILE_COMMANDS}")
+    LENGTH "${MODFW_COMPILE_COMMANDS}")
 if(json_error)
     message(FATAL_ERROR
         "RunClangTidy.cmake: failed to parse compile_commands.json: ${json_error}")
 endif()
 
-set(PALWORLD_TIDY_FILES "")
-if(PALWORLD_COMPILE_COMMANDS_LENGTH GREATER 0)
-    math(EXPR last_index "${PALWORLD_COMPILE_COMMANDS_LENGTH} - 1")
+set(MODFW_TIDY_FILES "")
+if(MODFW_COMPILE_COMMANDS_LENGTH GREATER 0)
+    math(EXPR last_index "${MODFW_COMPILE_COMMANDS_LENGTH} - 1")
     foreach(index RANGE 0 ${last_index})
-        string(JSON compile_file GET "${PALWORLD_COMPILE_COMMANDS}" ${index} file)
+        string(JSON compile_file GET "${MODFW_COMPILE_COMMANDS}" ${index} file)
         if(NOT IS_ABSOLUTE "${compile_file}")
             string(JSON compile_directory
-                GET "${PALWORLD_COMPILE_COMMANDS}" ${index} directory)
+                GET "${MODFW_COMPILE_COMMANDS}" ${index} directory)
             file(REAL_PATH "${compile_file}" compile_file
                 BASE_DIRECTORY "${compile_directory}")
         endif()
 
         string(REPLACE "\\" "/" normalized_file "${compile_file}")
         if(normalized_file MATCHES
-                "^${PALWORLD_SOURCE_DIR_NORMALIZED}/mods/.*\\.(cc|cpp|cxx)$")
-            list(APPEND PALWORLD_TIDY_FILES "${compile_file}")
+                "^${MODFW_SOURCE_DIR_NORMALIZED}/mods/.*\\.(cc|cpp|cxx)$")
+            list(APPEND MODFW_TIDY_FILES "${compile_file}")
         endif()
     endforeach()
 endif()
 
-list(REMOVE_DUPLICATES PALWORLD_TIDY_FILES)
+list(REMOVE_DUPLICATES MODFW_TIDY_FILES)
 
-if(NOT PALWORLD_TIDY_FILES)
+if(NOT MODFW_TIDY_FILES)
     message(STATUS
         "No translation units under mods/ were found in compile_commands.json.")
     return()
@@ -103,7 +103,7 @@ endif()
 execute_process(
     COMMAND "${CLANG_TIDY}"
         -p "${BUILD_DIR}"
-        ${PALWORLD_TIDY_EXTRA_ARGS}
-        ${PALWORLD_TIDY_FILES}
+        ${MODFW_TIDY_EXTRA_ARGS}
+        ${MODFW_TIDY_FILES}
     COMMAND_ERROR_IS_FATAL ANY
 )

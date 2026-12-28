@@ -33,9 +33,9 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealInitializer.hpp>
-#include <Windows.h>
 #include <common/text_encoding.hpp>
 #include <mod/mod_core.hpp>
+#include <modfw/pin_module.hpp>
 #include <pal_revive/pal_revive.hpp>
 #include <skills/pal_resolution_scheduler.hpp>
 
@@ -53,18 +53,6 @@ auto log_noexcept(const TCHAR* format, Args&&... args) noexcept -> void {
     }
 }
 
-/**
- * @brief 保持本 DLL 代码页存活到进程退出，覆盖 UE4SS 延迟回收失效回调闭包的窗口。
- * @details UE4SS 的全局回调注销会等待在途执行，但无效闭包由独立 GC 线程稍后销毁；
- *          CppMod 随后立即 FreeLibrary。固定模块不保留 mod 实例或 Hook，只防止闭包析构代码失效。
- */
-[[nodiscard]] auto pin_current_module() noexcept -> bool {
-    HMODULE module{};
-    return GetModuleHandleExW(
-               GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-               reinterpret_cast<LPCWSTR>(&pin_current_module), &module) != FALSE;
-}
-
 /** @brief 卸载时等待游戏线程完成清理的期限；正常热重载只需一个 EngineTick。 */
 constexpr auto kUnloadCleanupTimeout = std::chrono::seconds{10};
 // 有界重试预算（首次立即 + 最多 kMaximumAttempts-1 次间隔重试）必须完整落在等待窗口内，
@@ -78,18 +66,18 @@ static_assert(std::chrono::duration<float>(
 
 PalworldEditorMod::PalworldEditorMod() : CppUserModBase() {
     ModName = STR("PalworldEditor");
-    ModVersion = STR("1.7.0");
+    ModVersion = STR("") MODFW_VERSION;
     ModDescription = STR("Item, Pal skill, and same-guild base resource editor for Palworld 1.0");
     ModAuthors = STR("with-fair-wind");
 
-    if (!pin_current_module()) {
+    if (!modfw::pin_current_module()) {
         log_noexcept<LogLevel::Error>(
             STR("PalworldEditor: failed to pin the mod DLL; hot unload callback retirement is "
                 "not safe.\n"));
         runtimeSafetyDisabled_.store(true, std::memory_order_release);
     }
 
-    Output::send<LogLevel::Verbose>(STR("PalworldEditor loaded (v1.7.0)\n"));
+    Output::send<LogLevel::Verbose>(STR("PalworldEditor loaded (v") MODFW_VERSION STR(")\n"));
 
     register_tab(STR("PalworldEditor"), [](CppUserModBase* mod) {
         UE4SS_ENABLE_IMGUI()

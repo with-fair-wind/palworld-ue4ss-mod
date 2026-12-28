@@ -1,20 +1,4 @@
-# PalworldEditor — a single UE4SS C++ mod target.
-#
-# To add another mod: copy this folder, change TARGET, and add_subdirectory() it
-# from a parent CMakeLists.txt.
-
-cmake_minimum_required(VERSION 3.22)
-
-set(TARGET PalworldEditor)
-project(${TARGET} LANGUAGES CXX)
-
-# Match RE-UE4SS's language settings (defensive — UE4SS already sets these
-# globally, but we restate them so this target is correct in isolation).
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-add_library(${TARGET} SHARED
+ue4ss_add_mod(PalworldEditor
     src/mod/dllmain.cpp
     src/mod/editor_ui.cpp
     src/common/function_hook_registry.cpp
@@ -44,47 +28,21 @@ add_library(${TARGET} SHARED
     src/waypoint_teleport/waypoint_teleport_ui.cpp
 )
 
-target_include_directories(${TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/inc)
-
-# UE4SS supplies all headers, compile flags, and definitions transitively.
-target_link_libraries(${TARGET} PRIVATE UE4SS)
-
-# Output name = PalworldEditor (DLL: PalworldEditor.dll; UE4SS installs it as dlls/main.dll).
-set_target_properties(${TARGET} PROPERTIES OUTPUT_NAME ${TARGET})
-
-if(BUILD_TESTING)
-    # 统一纯 C++ 测试 target 的包含路径、语言标准、编译选项与 CTest 注册。
-    # 用法：palworld_add_unit_test(<target> <ctest-name> <source...>)
-    function(palworld_add_unit_test target test_name)
-        add_executable(${target} ${ARGN})
-        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/inc)
-        target_compile_features(${target} PRIVATE cxx_std_23)
-        if(MSVC)
-            target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
-        endif()
-        add_test(NAME ${test_name} COMMAND ${target})
-    endfunction()
-
-    palworld_add_unit_test(PalworldEditorTests PalworldEditor.SkillEditor
-        tests/skill_editor_tests.cpp)
-    palworld_add_unit_test(PalworldEditorCommonTests PalworldEditor.Common
-        tests/parameter_direction_tests.cpp)
-    palworld_add_unit_test(PalworldEditorModLifecycleTests PalworldEditor.ModLifecycle
-        tests/unload_cleanup_scheduler_tests.cpp)
-    palworld_add_unit_test(PalworldEditorBaseResourceSharingTests PalworldEditor.BaseResourceSharing
-        tests/base_resource_sharing_tests.cpp)
-    palworld_add_unit_test(PalworldEditorRemotePalboxTests PalworldEditor.RemotePalbox
-        tests/remote_palbox_tests.cpp)
-    palworld_add_unit_test(PalworldEditorCaptureOverrideTests PalworldEditor.CaptureOverride
-        tests/capture_override_tests.cpp)
-    palworld_add_unit_test(PalworldEditorReviveTimerTests PalworldEditor.ReviveTimer
-        tests/revive_timer_tests.cpp)
-    palworld_add_unit_test(PalworldEditorFishingBoostTests PalworldEditor.FishingBoost
-        tests/fishing_boost_tests.cpp)
-    palworld_add_unit_test(PalworldEditorWaypointTeleportTests PalworldEditor.WaypointTeleport
-        tests/waypoint_teleport_tests.cpp)
-endif()
-
-# One-click deploy into the Palworld game install (see cmake/Deploy.cmake).
-include(${CMAKE_SOURCE_DIR}/cmake/Deploy.cmake)
-palworld_add_deploy_target(${TARGET})
+ue4ss_add_test(PalworldEditorTests PalworldEditor.SkillEditor
+    tests/skill_editor_tests.cpp)
+ue4ss_add_test(PalworldEditorCommonTests PalworldEditor.Common
+    tests/parameter_direction_tests.cpp)
+ue4ss_add_test(PalworldEditorModLifecycleTests PalworldEditor.ModLifecycle
+    tests/unload_cleanup_scheduler_tests.cpp)
+ue4ss_add_test(PalworldEditorBaseResourceSharingTests PalworldEditor.BaseResourceSharing
+    tests/base_resource_sharing_tests.cpp)
+ue4ss_add_test(PalworldEditorRemotePalboxTests PalworldEditor.RemotePalbox
+    tests/remote_palbox_tests.cpp)
+ue4ss_add_test(PalworldEditorCaptureOverrideTests PalworldEditor.CaptureOverride
+    tests/capture_override_tests.cpp)
+ue4ss_add_test(PalworldEditorReviveTimerTests PalworldEditor.ReviveTimer
+    tests/revive_timer_tests.cpp)
+ue4ss_add_test(PalworldEditorFishingBoostTests PalworldEditor.FishingBoost
+    tests/fishing_boost_tests.cpp)
+ue4ss_add_test(PalworldEditorWaypointTeleportTests PalworldEditor.WaypointTeleport
+    tests/waypoint_teleport_tests.cpp)

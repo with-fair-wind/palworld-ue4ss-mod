@@ -51,3 +51,17 @@ function Invoke-BuildCommand {
     & $bash --noprofile --norc -c 'build_path=$(/usr/bin/cygpath -p -u "$1") || exit; shift; export PATH="$build_path:/mingw64/bin:/usr/bin"; export LC_ALL=C; exec "$@"' build-command $env:PATH $Command @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Command failed with exit code $LASTEXITCODE." }
 }
+
+# Both development and verified release builds use the same preset and target semantics.
+function Invoke-GameConfigure {
+    param([string]$Game, [string]$BuildDirectory, [string[]]$Extra = @(), [switch]$Testing)
+    $arguments = @('--preset', 'ninja-msvc-x64', '-B', $BuildDirectory) + $Extra + "-DUE4SS_GAME=$Game"
+    if ($Testing) { $arguments += '-DBUILD_TESTING=ON' }
+    Invoke-BuildCommand -Command cmake -Arguments $arguments
+}
+
+function Invoke-GameBuild {
+    param([string]$BuildDirectory, [int]$Jobs, [string[]]$Target, [switch]$Test)
+    if ($Test) { $Target += 'game-check' }
+    Invoke-BuildCommand -Command cmake -Arguments (@('--build', $BuildDirectory, '--parallel', "$Jobs", '--target') + $Target)
+}

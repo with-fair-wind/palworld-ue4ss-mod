@@ -4,8 +4,8 @@
  */
 #include <iostream>
 
-#include <common/parameter_direction.hpp>
 #include <common/player_state_gate.hpp>
+#include <modfw/parameter_direction.hpp>
 namespace {
 int failures = 0;
 
@@ -28,15 +28,15 @@ void test_all_flag_combinations() {
         const auto expectedInput = parm && !returnParm && (!outParm || constParm);
         const auto expectedOutput = parm && !returnParm && outParm && !constParm;
         const auto expectedReturn = parm && returnParm;
-        if (pal_game::is_input_direction(parm, outParm, constParm, returnParm) != expectedInput) {
+        if (modfw::is_input_direction(parm, outParm, constParm, returnParm) != expectedInput) {
             std::cerr << "FAIL flags=" << flags << ": input mismatch\n";
             ++failures;
         }
-        if (pal_game::is_output_direction(parm, outParm, constParm, returnParm) != expectedOutput) {
+        if (modfw::is_output_direction(parm, outParm, constParm, returnParm) != expectedOutput) {
             std::cerr << "FAIL flags=" << flags << ": output mismatch\n";
             ++failures;
         }
-        if (pal_game::is_return_direction(parm, outParm, constParm, returnParm) != expectedReturn) {
+        if (modfw::is_return_direction(parm, outParm, constParm, returnParm) != expectedReturn) {
             std::cerr << "FAIL flags=" << flags << ": return mismatch\n";
             ++failures;
         }
@@ -50,22 +50,22 @@ void test_all_flag_combinations() {
 
 void test_const_reference_is_input_only() {
     // const T&：CPF_Parm | CPF_OutParm | CPF_ConstParm，无 ReturnParm。
-    CHECK(pal_game::is_input_direction(true, true, true, false));
-    CHECK(!pal_game::is_output_direction(true, true, true, false));
-    CHECK(!pal_game::is_return_direction(true, true, true, false));
+    CHECK(modfw::is_input_direction(true, true, true, false));
+    CHECK(!modfw::is_output_direction(true, true, true, false));
+    CHECK(!modfw::is_return_direction(true, true, true, false));
 }
 
 void test_plain_output_is_writable() {
     // T& 输出：CPF_Parm | CPF_OutParm，无 ConstParm。
-    CHECK(!pal_game::is_input_direction(true, true, false, false));
-    CHECK(pal_game::is_output_direction(true, true, false, false));
-    CHECK(!pal_game::is_return_direction(true, true, false, false));
+    CHECK(!modfw::is_input_direction(true, true, false, false));
+    CHECK(modfw::is_output_direction(true, true, false, false));
+    CHECK(!modfw::is_return_direction(true, true, false, false));
 }
 
 void test_return_value_is_never_input_or_output() {
-    CHECK(!pal_game::is_input_direction(true, false, false, true));
-    CHECK(!pal_game::is_output_direction(true, false, false, true));
-    CHECK(pal_game::is_return_direction(true, false, false, true));
+    CHECK(!modfw::is_input_direction(true, false, false, true));
+    CHECK(!modfw::is_output_direction(true, false, false, true));
+    CHECK(modfw::is_return_direction(true, false, false, true));
 }
 
 void test_player_state_gate_is_fail_closed() {

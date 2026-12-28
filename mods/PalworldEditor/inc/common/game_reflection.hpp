@@ -18,7 +18,7 @@
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
 #include <Unreal/UObject.hpp>
 #include <Unreal/UnrealCoreStructs.hpp>
-#include <common/parameter_direction.hpp>
+#include <modfw/parameter_direction.hpp>
 
 namespace pal_game {
 /** @brief 主玩家背包数据对象的 Unreal 类名。 */
@@ -92,10 +92,11 @@ private:
  */
 [[nodiscard]] inline auto is_input_parameter(RC::Unreal::FProperty* property) -> bool {
     using namespace RC::Unreal;
-    return property != nullptr && is_input_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                                                     property->HasAnyPropertyFlags(CPF_OutParm),
-                                                     property->HasAnyPropertyFlags(CPF_ConstParm),
-                                                     property->HasAnyPropertyFlags(CPF_ReturnParm));
+    return property != nullptr &&
+           modfw::is_input_direction(property->HasAnyPropertyFlags(CPF_Parm),
+                                     property->HasAnyPropertyFlags(CPF_OutParm),
+                                     property->HasAnyPropertyFlags(CPF_ConstParm),
+                                     property->HasAnyPropertyFlags(CPF_ReturnParm));
 }
 
 /**
@@ -105,20 +106,20 @@ private:
 [[nodiscard]] inline auto is_output_parameter(RC::Unreal::FProperty* property) -> bool {
     using namespace RC::Unreal;
     return property != nullptr &&
-           is_output_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                               property->HasAnyPropertyFlags(CPF_OutParm),
-                               property->HasAnyPropertyFlags(CPF_ConstParm),
-                               property->HasAnyPropertyFlags(CPF_ReturnParm));
+           modfw::is_output_direction(property->HasAnyPropertyFlags(CPF_Parm),
+                                      property->HasAnyPropertyFlags(CPF_OutParm),
+                                      property->HasAnyPropertyFlags(CPF_ConstParm),
+                                      property->HasAnyPropertyFlags(CPF_ReturnParm));
 }
 
 /** @brief 判断属性是否是函数返回值。 */
 [[nodiscard]] inline auto is_return_parameter(RC::Unreal::FProperty* property) -> bool {
     using namespace RC::Unreal;
     return property != nullptr &&
-           is_return_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                               property->HasAnyPropertyFlags(CPF_OutParm),
-                               property->HasAnyPropertyFlags(CPF_ConstParm),
-                               property->HasAnyPropertyFlags(CPF_ReturnParm));
+           modfw::is_return_direction(property->HasAnyPropertyFlags(CPF_Parm),
+                                      property->HasAnyPropertyFlags(CPF_OutParm),
+                                      property->HasAnyPropertyFlags(CPF_ConstParm),
+                                      property->HasAnyPropertyFlags(CPF_ReturnParm));
 }
 
 /**

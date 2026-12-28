@@ -8,8 +8,3 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(PBZ_PWSH "${FRAMEWORK_PWSH}")
-execute_process(COMMAND "${PBZ_PWSH}" -NoProfile -File "${CMAKE_SOURCE_DIR}/game-configs/PhantomBladeZero/scripts/setup.ps1" -VerifyOnly
-    RESULT_VARIABLE pbz_verify_result)
-if(NOT pbz_verify_result EQUAL 0)
-    message(FATAL_ERROR "Dependency verification failed; run scripts/setup.ps1.")
-endif()

@@ -1,8 +1,9 @@
 #Requires -Version 7.0
-param([Parameter(Mandatory)][string]$BuildDirectory)
+param([Parameter(Mandatory)][string]$BuildDirectory, [switch]$VerifyOnly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'runtime.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+if ($VerifyOnly) { $null = Get-PBZBuild $root $BuildDirectory; return }
 $runtime = New-PBZRuntime $root $BuildDirectory
 $gameProfile = Get-Content -Raw (Join-Path $PSScriptRoot '../game.json') | ConvertFrom-Json
 $out = Join-Path $BuildDirectory 'packages'

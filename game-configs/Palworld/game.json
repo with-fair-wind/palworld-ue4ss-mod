@@ -1,18 +1,15 @@
 {
+  "schemaVersion": 1,
+  "dependency": "checkout",
   "source": "RE-UE4SS",
   "buildDirectory": "build/msvc",
   "mods": {
     "PalworldEditor": "1.7.0"
   },
-  "tests": [
-    "PalworldEditorTests",
-    "PalworldEditorCommonTests",
-    "PalworldEditorModLifecycleTests",
-    "PalworldEditorBaseResourceSharingTests",
-    "PalworldEditorRemotePalboxTests",
-    "PalworldEditorCaptureOverrideTests",
-    "PalworldEditorReviveTimerTests",
-    "PalworldEditorFishingBoostTests",
-    "PalworldEditorWaypointTeleportTests"
+  "delivery": "existing-runtime",
+  "binaryDirectory": "Pal/Binaries/Win64",
+  "processes": [
+    "Palworld*",
+    "PalServer*"
   ]
 }

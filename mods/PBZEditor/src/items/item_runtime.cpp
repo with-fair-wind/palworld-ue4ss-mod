@@ -30,6 +30,7 @@
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealFlags.hpp>
 #include <Windows.h>
+#include <modfw/parameter_direction.hpp>
 #undef GetObject
 
 namespace pbz::items {
@@ -136,16 +137,19 @@ private:
 };
 
 [[nodiscard]] auto input(FProperty* member) -> bool {
-    return member != nullptr && member->HasAnyPropertyFlags(CPF_Parm) &&
-           !member->HasAnyPropertyFlags(CPF_ReturnParm) &&
-           (!member->HasAnyPropertyFlags(CPF_OutParm) ||
-            member->HasAnyPropertyFlags(CPF_ConstParm));
+    return member != nullptr &&
+           modfw::is_input_direction(member->HasAnyPropertyFlags(CPF_Parm),
+                                     member->HasAnyPropertyFlags(CPF_OutParm),
+                                     member->HasAnyPropertyFlags(CPF_ConstParm),
+                                     member->HasAnyPropertyFlags(CPF_ReturnParm));
 }
 
 [[nodiscard]] auto output(FProperty* member) -> bool {
-    return member != nullptr && member->HasAnyPropertyFlags(CPF_Parm | CPF_OutParm) &&
-           member->HasAnyPropertyFlags(CPF_Parm) && member->HasAnyPropertyFlags(CPF_OutParm) &&
-           !member->HasAnyPropertyFlags(CPF_ReturnParm | CPF_ConstParm);
+    return member != nullptr &&
+           modfw::is_output_direction(member->HasAnyPropertyFlags(CPF_Parm),
+                                      member->HasAnyPropertyFlags(CPF_OutParm),
+                                      member->HasAnyPropertyFlags(CPF_ConstParm),
+                                      member->HasAnyPropertyFlags(CPF_ReturnParm));
 }
 
 [[nodiscard]] auto exact(UFunction* function, const std::size_t count) -> bool {
