@@ -95,7 +95,7 @@ VS x64 开发者命令行运行 `code .`，使 VS Code 的构建任务继承 MSV
 ### 通用架构（与 Palworld 无关的部分）
 
 - **Super-build**：根 `CMakeLists.txt` = `add_subdirectory(RE-UE4SS)` + `add_subdirectory(mods)`；
-  RE-UE4SS 提供 `UE4SS` 静态库 target（头文件、编译宏、C++23）；每个 mod 是链接它的 `SHARED` 库；
+  RE-UE4SS 提供 `UE4SS` target（头文件、编译宏、C++23）；每个 mod 是链接它的 `SHARED` 库；
 - **UE4SS triplet**：preset 显式设 `CMAKE_BUILD_TYPE=Game__Shipping__Win64` 以驱动
   `UE_GAME` 等宏；产物落在 `build/msvc/Game__Shipping__Win64/bin/`；
 - **三层分层**：纯值领域层（`inc/`，只依赖标准库，可单测）→ 游戏线程适配层（`src/<feature>/`，反射

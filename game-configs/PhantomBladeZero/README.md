@@ -61,8 +61,7 @@ The 3,967 exported headers (14,554,621 bytes) are archived locally under
 per-file SHA-256 manifest in its parent directory. The matching in-game copy
 was removed after verification.
 
-General runtime defaults belong in `config/UE4SS-settings.ini`, separate from
-this game profile. They derive from the pinned framework's settings with the
+General runtime defaults belong in `game-configs/PhantomBladeZero/UE4SS-settings.ini`. They derive from the pinned framework's settings with the
 external console and initial GUI visibility disabled; GUI access remains enabled.
 Hot reload, Lua automatic reload and force-loading assets for dumps/headers remain disabled.
 Other setting values are unchanged; text formatting is UTF-8/LF without trailing whitespace.

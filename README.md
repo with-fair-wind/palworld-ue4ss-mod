@@ -1,38 +1,102 @@
-# UE4SS 多游戏 mod 开发框架
+# UE4SS C++ Mod 开发框架
 
-一个 CMake 根工程，每次配置选择一款游戏。各游戏独立选择 UE4SS 版本、构建目录和发布包。默认配置沿用 Palworld。
+用一个根工程开发多个游戏的 C++23 mod。每个游戏独立选择 UE4SS 版本、构建目录和发布方式。
+日常操作从 `mod.ps1` 进入，省略 `-Game` 时默认选择 Palworld。
 
-| 游戏 | preset | mod | UE4SS 来源 |
+| 游戏 | Mod | 默认构建目录 | 依赖与部署 |
 | --- | --- | --- | --- |
-| [Palworld](game-configs/Palworld/README.md) | `ninja-msvc-x64` | PalworldEditor | 首次获取或显式更新上游 |
-| [影之刃零](game-configs/PhantomBladeZero/BUILD.md) | `pbz` | PBZEditor | 已验证的父仓库 gitlink |
-| 示例 | `example` | ExampleMod | 独立检出，可指定提交 |
+| [Palworld](game-configs/Palworld/README.md) | PalworldEditor | `build/msvc` | 独立检出，只更新已有运行时与 mod 的两个 DLL |
+| [PhantomBladeZero](game-configs/PhantomBladeZero/BUILD.md) | PBZEditor | `build/pbz` | 父仓库锁定版本，校验凭据，支持初装与恢复 |
+| [Example](game-configs/Example/game.json) | ExampleMod | `build/example` | 最小模板，验证 DLL 导出，不部署 |
 
-## 构建与发布
+## 快速开始
 
-需要 PowerShell 7、Visual Studio x64 C++ 工具和 Windows SDK、CMake ≥ 3.26、Ninja、clang-format、Git for Windows 和 Rust/Cargo。从仓库根目录执行。配置、构建、测试和打包均可在未安装游戏的机器上完成。
-
-```powershell
-pwsh scripts/setup.ps1                         # 默认 Palworld
-# 以下使用 VS x64 开发者 PowerShell
-cmake --preset ninja-msvc-x64
-cmake --build --preset ninja-msvc-x64
-cmake --build --preset ninja-msvc-x64 --target game-tests
-ctest --test-dir build/msvc --output-on-failure
-cmake --build --preset ninja-msvc-x64 --target package-PalworldEditor
-```
-
-普通 PowerShell 可用 `pwsh scripts/build.ps1 -Test` 自动加载工具链。Palworld 原有的 `deploy` preset 和 `deploy-ue4ss` 目标继续适用。更新 Palworld 依赖时使用 `scripts/setup.ps1 -Update` 并选择新构建目录。
-
-## 添加游戏
-
-1. 在 `mods/<Mod>/` 添加链接 `UE4SS` 的动态库和测试。目录名与 DLL target 名一致。
-2. 添加 `game-configs/<Game>/game.json`，参考 [Example 配置](game-configs/Example/game.json)。`source` 与 `buildDirectory` 指定独用的依赖和构建目录，`mods` 列出各 target 的发布版本，`tests` 列出测试 target。
-3. 通过 `-Game <Game>` 使用同一套命令。常用配置可添加 CMake preset。游戏如有特殊安装或适配要求，可提供专用脚本。
+在 Windows 安装 PowerShell 7、Visual Studio x64 C++ 工具与 Windows SDK、CMake ≥ 3.26、
+Ninja、clang-format、Git for Windows 和 Rust stable。从仓库根目录执行。
 
 ```powershell
-pwsh scripts/setup.ps1 -Game Example
-pwsh scripts/build.ps1 -Game Example -Test -Target package-ExampleMod
+pwsh mod.ps1 list
+pwsh mod.ps1 setup   -Game Example
+pwsh mod.ps1 build   -Game Example
+pwsh mod.ps1 test    -Game Example
+pwsh mod.ps1 package -Game Example
 ```
 
-示例测试检查真实 DLL 的两个 UE4SS 导出。各游戏的 `packages/` 位于各自构建目录内。通用 mod ZIP 解压到已有 UE4SS 的 `Mods/` 后得到 `<Mod>/dlls/main.dll` 和启用标记。包内的 `build-info.json` 记录游戏、mod 版本、UE4SS 提交和 DLL 哈希。PBZ 的完整运行包沿用自己的适配、构建凭据和恢复流程。
+`test` 会构建 mod、检查格式并运行该游戏注册的所有测试。`package` 自动完成这些检查。
+默认使用 4 个编译任务，可传 `-Jobs 2` 降低内存占用。`-Mod <名称>` 可选择单个构建或打包目标，
+测试仍覆盖整个游戏配置。上述操作只写入开发目录。
+
+普通包位于 `<构建目录>/packages/<Mod>-v<版本>.zip`，解压到已有 UE4SS 的 `Mods/` 下。
+包内包含 `<Mod>/dlls/main.dll`、`enabled.txt` 和记录版本、UE4SS 提交及 DLL 哈希的 `build-info.json`。
+PBZ 还可用 `pwsh mod.ps1 package -Game PhantomBladeZero -Runtime` 生成完整运行包。
+
+## 新建游戏和 mod
+
+```powershell
+pwsh mod.ps1 new -Game MyGame -Mod MyEditor
+pwsh mod.ps1 setup -Game MyGame
+pwsh mod.ps1 package -Game MyGame
+```
+
+`new` 从 [ExampleMod](mods/ExampleMod) 生成一份游戏配置、一个 CMake 文件和一个 C++ 入口。
+只接受未使用的目录名。提交时把新增文件纳入 Git，格式工具只处理已跟踪的当前 mod 和共享头文件。
+新游戏默认只支持开发与打包，适配文件及部署参数需按游戏实际情况补齐。
+
+同一游戏增加第二个 mod 时，在 `mods/<Mod>/` 添加源码与以下 CMake 声明，
+再将名称和版本加入 `game-configs/<Game>/game.json` 的 `mods` 对象。
+
+```cmake
+ue4ss_add_mod(MyEditor src/dllmain.cpp)
+ue4ss_test_exports(MyEditor)
+# 有纯值测试时可继续注册
+# ue4ss_add_test(MyEditorRules MyEditor.Rules tests/rules.cpp)
+```
+
+`ue4ss_add_mod` 自动链接 UE4SS 和公共头文件，并从配置提供 `MODFW_VERSION` 字符串。
+`ue4ss_test_exports` 检查 `start_mod` 与 `uninstall_mod`。
+`ue4ss_add_test` 注册不链接 UE4SS 的 C++ 测试。测试只在 mod 的 CMake 中声明一次。
+
+## 依赖与配置
+
+- `schemaVersion` 固定为 1。`buildDirectory` 是独用的 `build/<目录>`，`mods` 是非空的名称到版本映射。
+- `dependency: checkout` 的默认检出位置是 `build/dependencies/<Game>`，Palworld 沿用 `RE-UE4SS`。
+  可用 `commit` 固定 40 位提交。未固定时首次获取 main，后续只在显式 `setup -Update` 时更新。
+  未固定的检出可以在首次获取或更新时用 `-Ref` 指定分支、标签或提交。
+- `dependency: gitlink` 从 `game-configs/<Game>/RE-UE4SS` 初始化父仓库指定的提交及递归子模块，
+  禁止单独更新。PBZ 还会核对 [适配清单](game-configs/PhantomBladeZero/manifest.json)。
+- 游戏或依赖版本发生变化后，保留旧产物并传 `-BuildDirectory build/<新目录>`。后续测试、打包和部署沿用同一目录。
+- `delivery` 默认不启用。`existing-runtime` 需要 `binaryDirectory` 与 `processes`，
+  `verified-runtime` 使用游戏专属校验、组装和恢复流程。详见两个现有配置。
+
+## 显式部署
+
+完全退出游戏后操作。`deploy` 使用已有构建结果，PBZ 先运行 `package` 获取有效凭据。
+初装 PBZ 会写入代理、配置和适配文件。备份和游戏必须位于同一卷。
+恢复时传入实际生成的凭据路径。
+
+```powershell
+pwsh mod.ps1 deploy  -Game Palworld -InstallDirectory 'F:/Games/Palworld'
+pwsh mod.ps1 install -Game PhantomBladeZero -InstallDirectory 'D:/Games/PBZ'
+pwsh mod.ps1 deploy  -Game PhantomBladeZero -InstallDirectory 'D:/Games/PBZ'
+pwsh mod.ps1 restore -Game PhantomBladeZero -Receipt 'build/deploy-backups/<id>/receipt.json'
+```
+
+Palworld 可用 `-RuntimeDirectory` 指定实际工作目录，不会覆盖代理、设置或其他 mod，也不自动备份。
+旧的 `scripts/setup.ps1`、`scripts/build.ps1 -Test`、`scripts/deploy.ps1` 和 `deploy-ue4ss` 仍可用。
+
+## 构建系统与验证
+
+在 VS x64 开发者终端可以直接使用 `ninja-msvc-x64`、`pbz`、`example` 三个预设。
+自定义游戏由脚本传入 `UE4SS_GAME`，无需增加预设。保持 `Game__Shipping__Win64` 构建类型。
+
+| CMake 目标 | 行为 |
+| --- | --- |
+| `game-mods` | 构建所选游戏的 mod |
+| `game-tests` | 构建测试所需目标 |
+| `game-check` | 检查格式和测试清单并运行 CTest，缺失、禁用、失败或零测试时报错 |
+| `package-mod` / `package-<Mod>` | 先检查再打包全部或单个 mod |
+| `package-runtime` | 按已验证凭据组装完整运行包，目前仅 PBZ 支持 |
+
+执行 `pwsh tests/framework_tests.ps1` 可离线验证模板、配置和测试失败路径。
+生命周期、实际反射读写及帧时间仍需按照各游戏清单实测。
+[框架优化计划与验收](docs/framework-plan.md) 记录模块边界及后续工作。

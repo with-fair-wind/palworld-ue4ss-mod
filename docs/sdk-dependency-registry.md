@@ -11,7 +11,7 @@ Palworld 更新后快速核查兼容性。权威数据源是仓库内 `Dump/UHTH
 
 ## 核查流程
 
-1. **重新生成主动技能表**：`pwsh scripts/generate-active-skill-definitions.ps1`，随后
+1. **重新生成主动技能表**：`pwsh game-configs/Palworld/tools/generate-active-skill-definitions.ps1`，随后
    `git diff mods/PalworldEditor/inc/skills/active_skill_definitions.hpp`。若无新增/重编号技能，diff
    应仅含头注释（见下文「值敏感项」的 `EPalWazaID` 条目）。
 2. **核对名称存在性**：按下表各节在 dump 中确认类、函数、字段名仍存在且签名匹配。重点核对带 ⚠️

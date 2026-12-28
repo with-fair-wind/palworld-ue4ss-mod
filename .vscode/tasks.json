@@ -2,6 +2,61 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "UE4SS: build",
+            "type": "process",
+            "command": "pwsh",
+            "args": [
+                "-NoProfile",
+                "-File",
+                "${workspaceFolder}/mod.ps1",
+                "build",
+                "-Game",
+                "${input:game}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "UE4SS: test",
+            "type": "process",
+            "command": "pwsh",
+            "args": [
+                "-NoProfile",
+                "-File",
+                "${workspaceFolder}/mod.ps1",
+                "test",
+                "-Game",
+                "${input:game}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "UE4SS: package",
+            "type": "process",
+            "command": "pwsh",
+            "args": [
+                "-NoProfile",
+                "-File",
+                "${workspaceFolder}/mod.ps1",
+                "package",
+                "-Game",
+                "${input:game}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
             "label": "CMake: configure (MSVC x64)",
             "type": "shell",
             "command": "cmake",
@@ -29,11 +84,7 @@
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "problemMatcher": "$msCompile",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            }
+            "problemMatcher": "$msCompile"
         },
         {
             "label": "CMake: deploy PalworldEditor",
@@ -50,6 +101,14 @@
                 "cwd": "${workspaceFolder}"
             },
             "problemMatcher": "$msCompile"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "game",
+            "type": "promptString",
+            "description": "Game profile",
+            "default": "Palworld"
         }
     ]
 }
