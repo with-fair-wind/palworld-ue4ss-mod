@@ -29,15 +29,15 @@ Palworld 1.0 需要 UE4SS **Experimental (Palworld)** 运行时 + PalSchema（�
 
 - **Visual Studio 2022**（最新）+ "使用 C++ 的桌面开发"工作负载（MSVC + Ninja）；C++23 通过
   `/std:c++latest` 启用；
-- **CMake ≥ 3.26** 与 **Git**（`scripts/setup.ps1` 依赖）；
+- **CMake ≥ 3.26** 与 **Git**（`mod.ps1 setup` 依赖）；
 - **Rust stable**（`cargo`/`rustc`）：RE-UE4SS 的 `UE4SS` target 会构建 Rust 实现的 PatternSleuth
   依赖。
 
 ### 初始化与构建
 
-使用 PowerShell 7。`pwsh scripts/setup.ps1` 首次获取 UE4SS 和递归子模块；
-`pwsh scripts/setup.ps1 -Update` 显式更新到上游 main，子模块跟随父提交，不用 --remote。
-`pwsh scripts/build.ps1 -Test` 加载 VS x64 环境，构建 UE4SS、PalworldEditor 并测试，默认 build/msvc。
+使用 PowerShell 7。`pwsh mod.ps1 setup` 首次获取 UE4SS 和递归子模块；
+`pwsh mod.ps1 setup -Update` 显式同步到 game.json 锁定的提交，子模块跟随父提交，不用 --remote。
+`pwsh mod.ps1 test` 加载 VS x64 环境，构建 UE4SS、PalworldEditor 并测试，默认 build/msvc。
 依赖或工具链变化时使用新的 -BuildDirectory。
 完全退出游戏后执行 deploy.ps1，只替换已有安装中的 UE4SS.dll 和本 mod main.dll。
 加载器、适配文件、用户配置和其他 mod 保留。首次安装运行时由兼容发行包或创意工坊完成。
@@ -125,7 +125,7 @@ Windows SDK，允许它查询 MSVC 驱动（如
   `TryGetSpawnedOtomoHandle` 出战状态检测；
 - `inc/items/item_catalog.hpp`：本地化物品标签、搜索、去重与 Raw ID 索引；
 - `inc/skills/`：主动/被动技能目录、分类规则、编辑服务、四词条预设、显式目标锁定与世界代次状态。
-  主动技能数值/Raw ID 来自 `game-configs/Palworld/tools/generate-active-skill-definitions.ps1` 从 UHT dump 生成的表，
+  主动技能数值/Raw ID 来自 `mods/PalworldEditor/tools/generate-active-skill-definitions.ps1` 从 UHT dump 生成的表，
   不读取运行时 `UEnum` 布局；更新 Palworld/UHT dump 后必须重新运行生成脚本；
 - `inc/pal_stats/` + `src/pal_stats/pal_stats.cpp`：帕鲁属性编辑领域与 `SaveParameter` 反射适配；
 - `inc/pal_identity/` + `src/pal_identity/pal_identity.cpp`：Alpha/Lucky/觉醒三维形态编辑；

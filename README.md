@@ -67,19 +67,14 @@ ue4ss_test_exports(MyEditor)
 
 ## 依赖与配置
 
-旧项目根目录有 `RE-UE4SS/` 时，先运行 `pwsh mod.ps1 setup -Game Palworld -Migrate`，
-再运行 `pwsh mod.ps1 test -Game Palworld` 重新配置。迁移不会更新版本或删除原有构建产物。
-若有本地工作、独有提交、stash 或冲突的 CMake 缓存，先保留这些内容并处理冲突。
-
-- `schemaVersion` 固定为 1。`buildDirectory` 是独用的 `build/<目录>`，`mods` 是非空的名称到版本映射。
-- `dependency: checkout` 的统一检出位置是 `build/dependencies/<Game>`。
-  可用 `commit` 固定 40 位提交。未固定时首次获取 main，后续只在显式 `setup -Update` 时更新。
-  未固定的检出可以在首次获取或更新时用 `-Ref` 指定分支、标签或提交。
-  首次获取 main 会核对远端版本。指定完整提交时，可直接复用同版本的完整本地检出及其递归子模块。
-  其他工作区可用 `-SeedDirectory <已有检出> -Ref <40位提交>`，每个游戏独立维护源码和版本。
-  CMake 的第三方依赖与 Rust 包仍可能需要联网。
-- `dependency: gitlink` 从 `game-configs/<Game>/RE-UE4SS` 初始化父仓库指定的提交及递归子模块，
-  禁止单独更新。PBZ 还会核对 [适配清单](game-configs/PhantomBladeZero/manifest.json)。
+- `schemaVersion` 固定为 1。`buildDirectory` 是独用的 `build/<目录>`，`mods` 是名称到版本的映射。
+- `source` 统一为 `build/dependencies/<Game>`。`commit` 必须是 40 位小写提交号。
+  `setup` 只初始化或验证指定提交。更新版本先修改配置，再运行 `setup -Update`。
+  PBZ 同时核对 [适配清单](game-configs/PhantomBladeZero/manifest.json) 的 `testedUE4SSCommit`。
+- 相同提交会自动复用本地 Git 对象。跨工作区可通过 `-SeedDirectory <已有检出>` 指定同版本来源。
+  源码工作区和递归子模块相互独立。CMake 和 Rust 包仍可能需要联网。
+- 从旧分支升级时保留已有检出，先检查本地改动。运行 `pwsh mod.ps1 setup -Game PhantomBladeZero`
+  会在新目录初始化独立检出，不再从主仓库初始化子模块。
 - 游戏或依赖版本发生变化后，保留旧产物并传 `-BuildDirectory build/<新目录>`。后续测试、打包和部署沿用同一目录。
 - `delivery` 默认不启用。`existing-runtime` 需要 `binaryDirectory` 与 `processes`，
   `verified-runtime` 使用游戏专属校验、组装和恢复流程。详见两个现有配置。
@@ -98,7 +93,7 @@ pwsh mod.ps1 restore -Game PhantomBladeZero -Receipt 'build/deploy-backups/<id>/
 ```
 
 Palworld 可用 `-RuntimeDirectory` 指定实际工作目录，不会覆盖代理、设置或其他 mod，也不自动备份。
-旧的 `scripts/setup.ps1`、`scripts/build.ps1 -Test`、`scripts/deploy.ps1` 和 `deploy-ue4ss` 仍可用。
+`deploy-ue4ss` 与 `deploy-pbz` 仍可用。脚本内部接口已合并，自动化请调用 `mod.ps1`。
 
 ## 构建系统与验证
 

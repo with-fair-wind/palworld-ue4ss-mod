@@ -3,21 +3,81 @@
 param(
     [string]$BuildDirectory,
     [string[]]$Target = @('game-mods'),
-    [string[]]$CMakeArguments = @(),
     [ValidateRange(1,64)][int]$Jobs = 4,
-    [switch]$ConfigureOnly,
-    [switch]$PreflightOnly,
     [switch]$Test,
     [string]$Game = 'Palworld'
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/game.ps1"
+. "$PSScriptRoot/dependencies.ps1"
 
+function Initialize-BuildToolchain {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Visual Studio Installer/vswhere.exe is missing.' }
+    $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($LASTEXITCODE -ne 0 -or -not $installation) { throw 'Install Visual Studio Desktop development with C++.' }
+    & (Join-Path $installation 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+    foreach ($name in @('cmake', 'ninja', 'ml64', 'link', 'rc', 'mt', 'cargo', 'rustc')) {
+        if (-not (Get-Command $name -CommandType Application -ErrorAction SilentlyContinue)) { throw "Missing required tool: $name" }
+    }
+    $compiler = 'cl'
+    if (-not (Get-Command $compiler -CommandType Application -ErrorAction SilentlyContinue)) { throw "Missing compiler: $compiler" }
+    $cmakeVersion = & cmake --version
+    if ($LASTEXITCODE -ne 0 -or $cmakeVersion[0] -notmatch 'cmake version (\d+\.\d+\.\d+)' -or [version]$Matches[1] -lt [version]'3.26.0') {
+        throw 'CMake 3.26 or newer is required.'
+    }
+    if (-not $env:WindowsSdkDir -or -not $env:WindowsSDKVersion -or
+        -not (Test-Path (Join-Path $env:WindowsSdkDir "Include/$($env:WindowsSDKVersion.TrimEnd('\'))/um/Windows.h"))) {
+        throw 'Windows SDK headers are unavailable.'
+    }
+    if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') { throw 'Visual Studio did not activate the x64 target environment.' }
+    Write-Host 'Toolchain ready: MSVC x64'
+}
 
-. (Join-Path $PSScriptRoot 'toolchain.ps1')
-. (Join-Path $PSScriptRoot 'dependencies.ps1')
-$root = Split-Path $PSScriptRoot -Parent
-. (Join-Path $PSScriptRoot 'game.ps1')
-$gameProfile = Get-GameProfile $root $Game
+function Assert-BuildCache {
+    param([string]$BuildDirectory)
+    $cachePath = Join-Path $BuildDirectory 'CMakeCache.txt'
+    if (-not (Test-Path -LiteralPath $cachePath)) { return }
+    $cache = Get-Content -LiteralPath $cachePath -Raw
+    $compiler = 'cl.exe'
+    foreach ($language in @('C', 'CXX')) {
+        $pattern = '(?m)^CMAKE_' + $language + '_COMPILER:[^=]+=(.+)\r?$'
+        if ($cache -notmatch $pattern -or
+            [IO.Path]::GetFileName($Matches[1].Trim()) -ine $compiler) {
+            throw "Existing cache uses a different or unknown $language compiler. Choose a new BuildDirectory."
+        }
+    }
+}
+
+function Invoke-BuildCommand {
+    param([Parameter(Mandatory)][string]$Command, [string[]]$Arguments = @())
+    $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $gitRoot = Split-Path (Split-Path (Split-Path (& $git --exec-path) -Parent) -Parent) -Parent
+    $bash = Join-Path $gitRoot 'bin/bash.exe'
+    if (-not (Test-Path -LiteralPath $bash)) { throw 'Git for Windows Bash is required for CMake dependency operations.' }
+    $link = (Get-Command link.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    if ($link -notmatch '[\\/]VC[\\/]Tools[\\/]MSVC[\\/]') {
+        throw 'Activate the Visual Studio x64 toolchain before invoking build commands.'
+    }
+    # Preserve every VS/SDK tool directory and its ordering when crossing into MSYS.
+    & $bash --noprofile --norc -c 'build_path=$(/usr/bin/cygpath -p -u "$1") || exit; shift; export PATH="$build_path:/mingw64/bin:/usr/bin"; export LC_ALL=C; exec "$@"' build-command $env:PATH $Command @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Command failed with exit code $LASTEXITCODE." }
+}
+
+# Both development and verified release builds use the same preset and target semantics.
+function Invoke-GameConfigure {
+    param([string]$Game, [string]$BuildDirectory, [switch]$Testing)
+    $arguments = @('--preset', 'ninja-msvc-x64', '-B', $BuildDirectory) + "-DUE4SS_GAME=$Game"
+    if ($Testing) { $arguments += '-DBUILD_TESTING=ON' }
+    Invoke-BuildCommand -Command cmake -Arguments $arguments
+}
+
+function Invoke-GameBuild {
+    param([string]$BuildDirectory, [int]$Jobs, [string[]]$Target, [switch]$Test)
+    if ($Test) { $Target += 'game-check' }
+    Invoke-BuildCommand -Command cmake -Arguments (@('--build', $BuildDirectory, '--parallel', "$Jobs", '--target') + $Target)
+}
+
 function Assert-MsvcDependencyPrefix {
     param([string]$BuildDirectory)
     $rules = Join-Path $BuildDirectory 'CMakeFiles/rules.ninja'
@@ -61,134 +121,128 @@ function Get-BuildSourceHashes {
     }
     return $hashes
 }
-if ($gameProfile.delivery -eq 'verified-runtime' -and ($Target -like 'package-*')) {
-    . "$PSScriptRoot/providers/$Game.ps1"
-    $triplet = 'Game__Shipping__Win64'
-    if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root (Get-GameProfile $root $Game).buildDirectory }
-    if (-not [IO.Path]::IsPathRooted($BuildDirectory)) { $BuildDirectory = Join-Path $root $BuildDirectory }
-    $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory).TrimEnd('\', '/')
-    $buildRoot = [IO.Path]::GetFullPath((Join-Path $root 'build'))
-    if (-not $BuildDirectory.StartsWith($buildRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'BuildDirectory must be a child of this repository build directory.'
-    }
-    $checkPath = $BuildDirectory
-    while ($checkPath -and $checkPath.Length -ge $buildRoot.Length) {
-        if ((Test-Path -LiteralPath $checkPath) -and ((Get-Item -LiteralPath $checkPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "Build path cannot contain a reparse point: $checkPath"
+function Assert-ReleaseCache([string]$BuildDirectory, [string]$CompilerPath, [string]$Commit) {
+    $cachePath = Join-Path $BuildDirectory 'CMakeCache.txt'
+    if (Test-Path -LiteralPath $cachePath) {
+        $cache = Get-Content -LiteralPath $cachePath -Raw
+        foreach ($entry in @{
+            CMAKE_HOME_DIRECTORY = $root.Replace('\', '/')
+            CMAKE_BUILD_TYPE = $triplet
+            CMAKE_GENERATOR = 'Ninja'
+            CONFIGURED_UE4SS_COMMIT = $Commit
+        }.GetEnumerator()) {
+            $pattern = '(?m)^' + $entry.Key + ':[^=]+=(.+)\r?$'
+            if ($cache -notmatch $pattern -or $Matches[1].Trim().Replace('\', '/') -cne $entry.Value) { throw "Foreign or incompatible cache: $($entry.Key). Choose a fresh BuildDirectory." }
         }
-        $checkPath = Split-Path $checkPath -Parent
+        foreach ($language in @('C', 'CXX')) {
+            $pattern = '(?m)^CMAKE_' + $language + '_COMPILER:[^=]+=(.+)\r?$'
+            if ($cache -notmatch $pattern) { throw 'Cache compiler is missing.' }
+            $cachedCompiler = $Matches[1].Trim()
+            if ($cachedCompiler -ieq 'cl.exe') {
+                # The preset stores a command name; CMake records its resolved tool separately.
+                $cacheVersion = @()
+                foreach ($part in @('MAJOR', 'MINOR', 'PATCH')) {
+                    if ($cache -notmatch "(?m)^CMAKE_CACHE_$($part)_VERSION:INTERNAL=(\d+)\r?$") { throw 'Cache CMake version is missing.' }
+                    $cacheVersion += $Matches[1]
+                }
+                $compilerRecord = Join-Path $BuildDirectory "CMakeFiles/$($cacheVersion -join '.')/CMake${language}Compiler.cmake"
+                $record = Get-Content -LiteralPath $compilerRecord -Raw
+                $recordPattern = '(?m)^set\(CMAKE_' + $language + '_COMPILER "([^"]+)"\)'
+                if ($record -notmatch $recordPattern) { throw 'Resolved cache compiler is missing.' }
+                $cachedCompiler = $Matches[1]
+            }
+            if ([IO.Path]::GetFullPath($cachedCompiler) -ine [IO.Path]::GetFullPath($compilerPath)) { throw 'Cache compiler differs from selected Visual Studio installation.' }
+        }
+    }
+}
+
+$root = Split-Path $PSScriptRoot -Parent
+$config = Get-GameProfile $root $Game
+if (!$BuildDirectory) { $BuildDirectory = Join-Path $root $config.buildDirectory }
+$BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory).TrimEnd('\','/')
+$triplet = 'Game__Shipping__Win64'
+$source = Join-Path $root $config.source
+$packaging = [bool]($Target -like 'package-*')
+$verify = $packaging -and $config.delivery -eq 'verified-runtime'
+if ($verify) {
+    . "$PSScriptRoot/providers/$Game.ps1"
+    $buildRoot = Join-Path $root 'build'
+    if (!$BuildDirectory.StartsWith($buildRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Verified builds must be inside build/.'
     }
     $receipt = Join-Path $BuildDirectory 'build-info.json'
-    # Every invocation invalidates an earlier receipt, including preflight/configure-only failures.
+    Assert-VerifiedPaths @($BuildDirectory, $receipt)
     if (Test-Path -LiteralPath $receipt) { Remove-Item -LiteralPath $receipt -Force }
-    try {
-        if ($Jobs -lt 1 -or $Jobs -gt 64) { throw 'Jobs must be between 1 and 64.' }
-        & pwsh -NoProfile -File (Join-Path $root 'scripts/setup.ps1') -Game $Game -VerifyOnly
-        if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed.' }
-        $sourceHashes = Get-BuildSourceHashes -Root $root
-        $inputs = Get-VerifiedProfile -Root $root
-        $nested = @(Get-DependencyRevisions (Join-Path $root (Get-GameProfile $root $Game).source))
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot read nested source revisions.' }
-        $inputJson = $inputs | ConvertTo-Json -Depth 8 -Compress
-        Initialize-BuildToolchain
-        $compilerPath = (Get-Command cl.exe -CommandType Application | Select-Object -First 1).Source
-        $compilerVersion = (Get-Item -LiteralPath $compilerPath).VersionInfo.FileVersion
-        if ($compilerPath -notmatch '[\\/]VC[\\/]Tools[\\/]MSVC[\\/]' -or $compilerPath -notmatch '[\\/]Hostx64[\\/]x64[\\/]cl.exe$') { throw 'MSVC x64 compiler required; Clang is unsupported.' }
-        $git = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Source
-        $bashPath = Join-Path (Split-Path (Split-Path (Split-Path (& $git --exec-path) -Parent) -Parent) -Parent) 'bin/bash.exe'
-        if (-not (Test-Path -LiteralPath $bashPath)) { throw 'Git for Windows Bash is required.' }
-        Assert-BuildCache -BuildDirectory $BuildDirectory
-        $headers = Import-PowerShellDataFile (Join-Path $root 'mods/PBZEditor/header-dependencies.psd1')
-        if (Test-Path -LiteralPath (Join-Path $BuildDirectory 'build.ninja')) {
-            Assert-MsvcDependencyPrefix -BuildDirectory $BuildDirectory
-            Assert-ModHeaderDependencies -BuildDirectory $BuildDirectory -Headers $headers -ExistingOnly
-        }
-        $cachePath = Join-Path $BuildDirectory 'CMakeCache.txt'
-        if (Test-Path -LiteralPath $cachePath) {
-            $cache = Get-Content -LiteralPath $cachePath -Raw
-            foreach ($entry in @{
-                CMAKE_HOME_DIRECTORY = $root.Replace('\', '/')
-                CMAKE_BUILD_TYPE = $triplet
-                CMAKE_GENERATOR = 'Ninja'
-                CONFIGURED_UE4SS_COMMIT = $inputs.ue4ssCommit
-            }.GetEnumerator()) {
-                $pattern = '(?m)^' + $entry.Key + ':[^=]+=(.+)\r?$'
-                if ($cache -notmatch $pattern -or $Matches[1].Trim().Replace('\', '/') -cne $entry.Value) { throw "Foreign or incompatible cache: $($entry.Key). Choose a fresh BuildDirectory." }
-            }
-            foreach ($language in @('C', 'CXX')) {
-                $pattern = '(?m)^CMAKE_' + $language + '_COMPILER:[^=]+=(.+)\r?$'
-                if ($cache -notmatch $pattern) { throw 'Cache compiler is missing.' }
-                $cachedCompiler = $Matches[1].Trim()
-                if ($cachedCompiler -ieq 'cl.exe') {
-                    # The preset stores a command name; CMake records its resolved tool separately.
-                    $cacheVersion = @()
-                    foreach ($part in @('MAJOR', 'MINOR', 'PATCH')) {
-                        if ($cache -notmatch "(?m)^CMAKE_CACHE_$($part)_VERSION:INTERNAL=(\d+)\r?$") { throw 'Cache CMake version is missing.' }
-                        $cacheVersion += $Matches[1]
-                    }
-                    $compilerRecord = Join-Path $BuildDirectory "CMakeFiles/$($cacheVersion -join '.')/CMake${language}Compiler.cmake"
-                    $record = Get-Content -LiteralPath $compilerRecord -Raw
-                    $recordPattern = '(?m)^set\(CMAKE_' + $language + '_COMPILER "([^"]+)"\)'
-                    if ($record -notmatch $recordPattern) { throw 'Resolved cache compiler is missing.' }
-                    $cachedCompiler = $Matches[1]
-                }
-                if ([IO.Path]::GetFullPath($cachedCompiler) -ine [IO.Path]::GetFullPath($compilerPath)) { throw 'Cache compiler differs from selected Visual Studio installation.' }
-            }
-        }
-        Write-Host "Verified source $($inputs.ue4ssCommit), MSVC $compilerVersion, SDK $env:WindowsSDKVersion"
-        if ($PreflightOnly) { return }
-        Push-Location $root
-        try {
-            Invoke-GameConfigure -Game $Game -BuildDirectory $BuildDirectory -Testing
-            Assert-MsvcDependencyPrefix -BuildDirectory $BuildDirectory
-            if ($ConfigureOnly) { return }
-            Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target UE4SS,proxy,game-mods -Test
-            Assert-ModHeaderDependencies -BuildDirectory $BuildDirectory -Headers $headers
-        } finally { Pop-Location }
-        & pwsh -NoProfile -File (Join-Path $root 'scripts/setup.ps1') -Game $Game -VerifyOnly
-        if ($LASTEXITCODE -ne 0) { throw 'Source verification failed after build.' }
-        if ((Get-BuildSourceHashes -Root $root | ConvertTo-Json -Depth 8 -Compress) -cne
-            ($sourceHashes | ConvertTo-Json -Depth 8 -Compress)) { throw 'Project build sources changed during compilation.' }
-        $after = Get-VerifiedProfile -Root $root
-        $afterNested = @(Get-DependencyRevisions (Join-Path $root (Get-GameProfile $root $Game).source))
-        if ($LASTEXITCODE -ne 0 -or ($after | ConvertTo-Json -Depth 8 -Compress) -cne $inputJson -or
-            ($nested -join "`n") -cne ($afterNested -join "`n")) { throw 'Build inputs changed during compilation.' }
-        $artifacts = @()
-        foreach ($name in @('UE4SS.dll', 'dwmapi.dll', 'PBZEditor.dll')) {
-            $relative = "$triplet/bin/$name"
-            $file = Join-Path $BuildDirectory $relative
-            if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).Length -eq 0) { throw "Missing build artifact: $relative" }
-            $artifacts += [ordered]@{ path=$relative; sha256=(Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() }
-        }
-        $info = [ordered]@{
-            schemaVersion=1; purpose='PBZ-source-build'; status='success'; completedUtc=[DateTime]::UtcNow.ToString('o')
-            ue4ssCommit=$inputs.ue4ssCommit; recursiveSubmodules=$nested
-            profileManifestSha256=$inputs.profileManifestSha256; configSha256=$inputs.configSha256
-            triplet=$triplet; msvcDependencyPrefixSha256=(Get-FileHash -LiteralPath (Join-Path $BuildDirectory 'CMakeFiles/MSVCShowIncludes/prefix.bin')).Hash.ToLowerInvariant(); headerDependencies='verified'
-            toolchain=[ordered]@{ compiler='MSVC'; compilerPath=$compilerPath; compilerVersion=$compilerVersion; architecture='x64'; windowsSdk=$env:WindowsSDKVersion.TrimEnd('\'); cmake=(& cmake --version)[0]; ninja=(& ninja --version); rustc=(& rustc --version); cargo=(& cargo --version) }
-            sourceFiles=$sourceHashes; artifacts=$artifacts
-        }
-        $info | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receipt -Encoding utf8NoBOM
-        Write-Host "Build complete: $receipt"
-    } catch {
-        if (Test-Path -LiteralPath $receipt) { Remove-Item -LiteralPath $receipt -Force }
-        throw
-    }
-    Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $Target
-    return
 }
-Initialize-BuildToolchain
-$commit = Get-DependencyCommit -Directory (Join-Path $root $gameProfile.source)
-if ($commit -cne $gameProfile.commit) { throw 'Lock mismatch. Run setup -Update.' }
-Write-Host "Building against UE4SS $commit"
-if ($PreflightOnly) { return }
-if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root $gameProfile.buildDirectory }
-$BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
-Assert-BuildCache -BuildDirectory $BuildDirectory
+
 Push-Location $root
 try {
-    $testing = $Test -or ($Target -like 'package-*') -or ($Target -contains 'game-check')
-    Invoke-GameConfigure -Game $Game -BuildDirectory $BuildDirectory -Extra $CMakeArguments -Testing:$testing
-    if ($ConfigureOnly) { return }
-    Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $Target -Test:$Test
+    Initialize-BuildToolchain
+    Assert-BuildCache $BuildDirectory
+    if ($verify) {
+        if ((Get-DependencyCommit $source) -cne $config.commit) { throw 'Wrong dependency revision.' }
+        $inputs = Get-VerifiedProfile $root
+        $nested = @(Get-DependencyRevisions $source)
+        $sourceHashes = Get-BuildSourceHashes $root
+        $compilerPath = (Get-Command cl.exe -CommandType Application | Select-Object -First 1).Source
+        $compilerVersion = (Get-Item -LiteralPath $compilerPath).VersionInfo.FileVersion
+        if ($compilerPath -notmatch '[\\/]VC[\\/]Tools[\\/]MSVC[\\/]' -or
+            $compilerPath -notmatch '[\\/]Hostx64[\\/]x64[\\/]cl.exe$') { throw 'MSVC x64 compiler required.' }
+        Assert-ReleaseCache $BuildDirectory $compilerPath $config.commit
+        $headers = @{}
+        foreach ($name in $config.mods.Keys) {
+            $path = Join-Path $root "mods/$name/header-dependencies.psd1"
+            if (Test-Path -LiteralPath $path) { $headers += Import-PowerShellDataFile -LiteralPath $path }
+        }
+        if (Test-Path -LiteralPath "$BuildDirectory/build.ninja") {
+            Assert-MsvcDependencyPrefix $BuildDirectory
+            Assert-ModHeaderDependencies $BuildDirectory $headers -ExistingOnly
+        }
+    }
+
+    Invoke-GameConfigure -Game $Game -BuildDirectory $BuildDirectory -Testing:($Test -or $packaging)
+    if (!$verify) {
+        Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $Target -Test:$Test
+        return
+    }
+
+    # Issue a receipt only for the exact tree and DLLs that were compiled and tested.
+    Assert-MsvcDependencyPrefix $BuildDirectory
+    Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target UE4SS,proxy,game-mods -Test
+    foreach ($name in $config.mods.Keys) {
+        $objects = @(Get-Content -LiteralPath "$BuildDirectory/objects-$name.txt" | Where-Object { $_ })
+        if (!$objects.Count) { throw "Missing object list: $name" }
+        foreach ($object in $objects) {
+            $key = [IO.Path]::GetRelativePath($BuildDirectory,$object).Replace('\','/')
+            if (!$headers.ContainsKey($key)) { $headers[$key] = @() }
+        }
+    }
+    Assert-ModHeaderDependencies $BuildDirectory $headers
+    if ((Get-DependencyCommit $source) -cne $config.commit -or
+        (@(Get-DependencyRevisions $source) -join "`n") -cne ($nested -join "`n") -or
+        ((Get-VerifiedProfile $root) | ConvertTo-Json -Depth 8 -Compress) -cne ($inputs | ConvertTo-Json -Depth 8 -Compress) -or
+        ((Get-BuildSourceHashes $root) | ConvertTo-Json -Compress) -cne ($sourceHashes | ConvertTo-Json -Compress)) {
+        throw 'Release inputs changed during compilation.'
+    }
+    $artifacts = @()
+    foreach ($name in $inputs.artifactNames) {
+        $relative = "$triplet/bin/$name"
+        $file = Join-Path $BuildDirectory $relative
+        if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).Length -eq 0) { throw "Missing build artifact: $relative" }
+        $artifacts += [ordered]@{ path=$relative; sha256=(Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() }
+    }
+    $info = [ordered]@{
+        schemaVersion=1; purpose=$inputs.purpose; status='success'; completedUtc=[DateTime]::UtcNow.ToString('o')
+        ue4ssCommit=$inputs.ue4ssCommit; recursiveSubmodules=$nested
+        profileManifestSha256=$inputs.profileManifestSha256; configSha256=$inputs.configSha256
+        triplet=$triplet; msvcDependencyPrefixSha256=(Get-FileHash -LiteralPath (Join-Path $BuildDirectory 'CMakeFiles/MSVCShowIncludes/prefix.bin')).Hash.ToLowerInvariant(); headerDependencies='verified'
+        toolchain=[ordered]@{ compiler='MSVC'; compilerPath=$compilerPath; compilerVersion=$compilerVersion; architecture='x64'; windowsSdk=$env:WindowsSDKVersion.TrimEnd('\'); cmake=(& cmake --version)[0]; ninja=(& ninja --version); rustc=(& rustc --version); cargo=(& cargo --version) }
+        sourceFiles=$sourceHashes; artifacts=$artifacts
+    }
+    $info | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receipt -Encoding utf8NoBOM
+    Write-Host "Build complete: $receipt"
+    Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $Target
+} catch {
+    if ($verify -and (Test-Path -LiteralPath $receipt)) { Remove-Item -LiteralPath $receipt -Force }
+    throw
 } finally { Pop-Location }

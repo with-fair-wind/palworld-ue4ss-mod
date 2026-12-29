@@ -12,15 +12,14 @@ PBZEditor 支持背包数量编辑、物品目录和按名称或 ID 搜索。进
 从仓库根目录执行。PBZ 的依赖由 `game.json` 的完整提交 固定，打包时与适配清单中的 `testedUE4SSCommit` 核对。
 
 ```powershell
-pwsh scripts/setup.ps1 -Game PhantomBladeZero
+pwsh mod.ps1 setup -Game PhantomBladeZero
 # 手动开发流程，在 VS x64 开发者 PowerShell 执行
 cmake --preset pbz
 cmake --build --preset pbz --target UE4SS proxy PBZEditor PBZItemTests
 ctest --test-dir build/pbz --output-on-failure
 
 # 准备发布时验证构建输入、头文件依赖、测试与产物，签发凭据
-pwsh game-configs/PhantomBladeZero/scripts/build.ps1
-cmake --build --preset pbz --target package-runtime
+pwsh mod.ps1 package -Game PhantomBladeZero -Runtime
 ```
 
 完整运行包位于 `build/pbz/packages/`，组装文件位于 `build/pbz/runtime/PhantomBladeZero/`，构建凭据为 `build/pbz/build-info.json`。

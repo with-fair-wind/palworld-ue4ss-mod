@@ -25,10 +25,10 @@
 
 需要 PowerShell 7、VS C++ 桌面工作负载、CMake ≥ 3.26、Git 和 Rust stable。
 通过显式更新选择最新 UE4SS，普通构建不更新依赖。可直接使用 CMake，也可用
-`pwsh scripts/build.ps1 -Test` 自动加载 VS x64 环境并构建、测试。
+`pwsh mod.ps1 test` 自动加载 VS x64 环境并构建、测试。
 
 ```powershell
-pwsh scripts/setup.ps1 -Update                 # 首次获取或显式更新 UE4SS 及子模块
+pwsh mod.ps1 setup -Update                 # 首次获取或显式更新 UE4SS 及子模块
 # 以下命令在 VS x64 开发者环境中执行
 cmake --preset ninja-msvc-x64 -DPALWORLD_INSTALL_DIR="F:/Games/Palworld"
 cmake --build --preset ninja-msvc-x64          # 构建 UE4SS 和 PalworldEditor
@@ -44,8 +44,7 @@ cmake --build --preset deploy
 
 ### 更新与部署参数
 
-`setup.ps1` 首次获取上游 main，已有源码时只同步当前提交的递归子模块；
-`-Update` 才获取最新提交，也可用 `-Update -Ref <分支/tag/提交>`。
+`pwsh mod.ps1 setup` 获取 `game.json` 锁定的完整提交，变更锁定后用 `-Update` 同步。
 更新前拒绝源码或子模块中的本地修改；子模块跟随父仓库记录的版本，不使用 `--remote`。
 
 默认构建目录为 `build/msvc`。依赖或工具链变化后，保留旧产物并选择新目录：
@@ -58,8 +57,8 @@ cmake --build build/msvc-next --target deploy
 ```
 
 `-B` 不会修改 preset，后续命令必须使用同一目录。
-也可执行 `pwsh scripts/build.ps1 -BuildDirectory build/msvc-next -Test`，
-然后用 `pwsh scripts/deploy.ps1 -BuildDirectory build/msvc-next -InstallDirectory 'F:/Games/Palworld'`
+也可执行 `pwsh mod.ps1 test -BuildDirectory build/msvc-next`，
+然后用 `pwsh mod.ps1 deploy -BuildDirectory build/msvc-next -InstallDirectory 'F:/Games/Palworld'`
 复制已有构建结果。CMake 的 `deploy` 会先构建，独立部署脚本不会；
 `deploy-ue4ss` 是 `deploy` 的兼容别名。
 

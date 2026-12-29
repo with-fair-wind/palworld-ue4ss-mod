@@ -15,7 +15,9 @@ function Get-VerifiedProfile {
     if (@(Compare-Object @($manifest.sourcePackage.Keys | Sort-Object) @('sha256', 'url')).Count -or
         $manifest.sourcePackage.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         $manifest.sourcePackage.url -notmatch '^https://github.com/KintaroModding/ue4ss/releases/tag/') { throw 'Invalid profile source package.' }
-    $commit = (Get-GameProfile $Root PhantomBladeZero).commit
+    $config = Get-GameProfile $Root PhantomBladeZero
+    $commit = $config.commit
+    if ($config.runtimeName -cne 'PBZEditor') { throw 'Missing PBZEditor runtime identity.' }
     if ($manifest.testedUE4SSCommit -cne $commit) { throw 'Profile tested commit does not match the lock.' }
     $files = @('MemberVariableLayout.ini', 'UE4SS_Signatures/GNatives.lua', 'UE4SS_Signatures/GUObjectArray.lua')
     if (@(Compare-Object @($manifest.files.Keys | Sort-Object) $files).Count) { throw 'Profile must contain exactly the three adaptation files.' }
@@ -25,6 +27,8 @@ function Get-VerifiedProfile {
     }
     return [ordered]@{
         manifest = $manifest
+        purpose = 'PBZ-source-build'
+        artifactNames = @('UE4SS.dll','dwmapi.dll') + @($config.mods.Keys | ForEach-Object { "$_.dll" })
         ue4ssCommit = $commit
         profileManifestSha256 = (Get-FileHash -LiteralPath $manifestPath).Hash.ToLowerInvariant()
         configSha256 = (Get-FileHash -LiteralPath (Join-Path $Root 'game-configs/PhantomBladeZero/UE4SS-settings.ini')).Hash.ToLowerInvariant()
@@ -95,8 +99,8 @@ function Get-VerifiedBuild([string]$Root, [string]$BuildDirectory) {
         if ((Get-PBZHash (Join-Path $Root $relative)) -cne $info.sourceFiles[$relative]) { throw "Source changed since build: $relative" }
     }
     if (($nested -join "`n") -cne ($info.recursiveSubmodules -join "`n")) { throw 'Build source revisions changed.' }
-    $expected = @('Game__Shipping__Win64/bin/UE4SS.dll', 'Game__Shipping__Win64/bin/dwmapi.dll', 'Game__Shipping__Win64/bin/PBZEditor.dll')
-    if (@($info.artifacts).Count -ne 3 -or @(Compare-Object @($info.artifacts.path | Sort-Object) @($expected | Sort-Object)).Count) { throw 'Invalid artifact receipt.' }
+    $expected = @($profile.artifactNames | ForEach-Object { "Game__Shipping__Win64/bin/$_" })
+    if (@($info.artifacts).Count -ne $expected.Count -or @(Compare-Object @($info.artifacts.path | Sort-Object) @($expected | Sort-Object)).Count) { throw 'Invalid artifact receipt.' }
     foreach ($item in $info.artifacts) {
         if ((Get-PBZHash (Join-Path $BuildDirectory $item.path)) -cne $item.sha256) { throw "Build artifact changed: $($item.path)" }
     }

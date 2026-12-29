@@ -25,7 +25,7 @@ release）。F10 游戏控制台不可用，所有交互都通过 UE4SS GUI 中�
   工作负载——提供 MSVC（`cl.exe`）和 Ninja。C++23 通过 `/std:c++latest` 启用，因此需要较新的
   VS 2022；
 - **CMake ≥ 3.26**，在 PATH 中；
-- **Git**，在 PATH 中（供 `scripts/setup.ps1` 使用）；
+- **Git**，在 PATH 中（供 `mod.ps1 setup` 使用）；
 - **Rust stable（`cargo` / `rustc`）**。虽然 preset 关闭 `UE4SS_VERSION_CHECK` 且不构建独立 UVTD
   程序，当前 RE-UE4SS 的 `UE4SS` target 仍会构建 Rust 实现的 PatternSleuth 依赖。
 
@@ -37,11 +37,11 @@ VS Developer PowerShell——以保证 `cl.exe` 和 `ninja` 在 PATH 中。
 需要 PowerShell 7。推荐通过脚本加载 VS x64 环境；直接执行 CMake 时仍需自行准备开发者环境。
 
 ```powershell
-pwsh scripts/setup.ps1                        # 首次获取 UE4SS 和递归子模块
-pwsh scripts/setup.ps1 -Update                # 显式更新到上游 main
-pwsh scripts/build.ps1 -Test                  # MSVC，build/msvc；构建两个 DLL 并运行测试
+pwsh mod.ps1 setup                        # 首次获取 UE4SS 和递归子模块
+pwsh mod.ps1 setup -Update                # 显式同步到 game.json 锁定的提交
+pwsh mod.ps1 test                  # MSVC，build/msvc；构建两个 DLL 并运行测试
 # 完全退出游戏后复制两个 DLL
-pwsh scripts/deploy.ps1 -InstallDirectory 'F:/Games/Palworld'
+pwsh mod.ps1 deploy -InstallDirectory 'F:/Games/Palworld'
 ```
 
 已有可用 UE4SS 安装时，只替换 UE4SS.dll 与 PalworldEditor main.dll，不更新代理、布局/签名、
@@ -187,7 +187,7 @@ imgui 依赖里，其 examples 含有 `if(NOT CMAKE_BUILD_TYPE) set(CMAKE_BUILD_
 - `inc/game/pal_game.hpp`：背包、物品和帕鲁 UObject 反射访问；
 - `inc/items/item_catalog.hpp`：本地化物品标签、搜索、去重和索引；
 - `inc/skills/`：主动/被动技能目录、被动技能分类规则、编辑服务、四词条预设、显式目标锁定与世界代次
-  状态；`active_skill_definitions.hpp` 由 `game-configs/Palworld/tools/generate-active-skill-definitions.ps1` 从
+  状态；`active_skill_definitions.hpp` 由 `mods/PalworldEditor/tools/generate-active-skill-definitions.ps1` 从
   Palworld 1.0 UHT dump 生成，不读取运行时 `UEnum` 内存布局，更新 Palworld/UHT dump 后必须重新
   运行生成脚本；
 - `inc/pal_stats/pal_stat_editor.hpp` + `src/pal_stats/pal_stats.cpp`：属性编辑领域与 `SaveParameter`/原生
@@ -222,7 +222,7 @@ imgui 依赖里，其 examples 含有 `if(NOT CMAKE_BUILD_TYPE) set(CMAKE_BUILD_
 必须再次点击"选择当前帕鲁"，技能编辑请求还必须匹配提交时的世界代次。
 
 主动技能目录不读取运行时 `UEnum` 内存布局，而是使用
-`game-configs/Palworld/tools/generate-active-skill-definitions.ps1` 从 Palworld 1.0 UHT dump 生成的数值/Raw ID 表。
+`mods/PalworldEditor/tools/generate-active-skill-definitions.ps1` 从 Palworld 1.0 UHT dump 生成的数值/Raw ID 表。
 主动和被动名称由 `PalUIUtility` 按游戏当前语言查询，`PalPlayerInventoryData` 只作为当帧本地化
 世界上下文；上下文暂不可用时目录回退为 Raw ID。两个目录区段分别维护可用状态、错误和旧目录回退，
 一类失败不禁用另一类。启动时物品扫描属于初始化工作：进入世界后通过 `PalUtility:GetItemIDManager`

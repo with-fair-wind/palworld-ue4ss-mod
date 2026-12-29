@@ -36,12 +36,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $RuntimeDirectory 'UE4SS.dll') -Path
     throw 'An existing UE4SS installation is required. Install the compatible runtime and game adaptation first.'
 }
 $receipt = Join-Path $BuildDirectory "deployment-$Mod.json"
-$legacy = !(Test-Path -LiteralPath $receipt) -and $Game -ceq 'Palworld' -and $Mod -ceq 'PalworldEditor'
-if ($legacy) {
-    $receipt = Join-Path $BuildDirectory 'deployment-build.json'
-}
 $info = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-if (($info.game -cne $Game -and !($legacy -and !$info.game)) -or
+if ($info.game -cne $Game -or
     [IO.Path]::GetFileName($info.modDll) -ine "$Mod.dll" -or
     [IO.Path]::GetFileName($info.runtimeDll) -ine 'UE4SS.dll') {
     throw "Wrong deployment build for $Game / $Mod."

@@ -22,9 +22,9 @@ These files describe engine integration, not health, stamina, inventory or other
 
 The publisher's three files identify Steam App 4115450, build 26266538,
 `PBZ.exe` FileVersion `CL-301524_JKS-17219`. The local profile now targets
-build 26367565, FileVersion `CL-302256_JKS-17280`. The parent gitlink and
+build 26367565, FileVersion `CL-302256_JKS-17280`. The `game.json` commit and
 `testedUE4SSCommit` both select `1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd`.
-Deployment checks the game FileVersion, profile hashes and framework gitlink.
+Deployment checks the game FileVersion, profile hashes and framework revision.
 
 On 2026-11-05 the previously installed UE4SS 1195 runtime loaded the layout
 and resolved both signatures on build 26367565. Its hash-table self-test

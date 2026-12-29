@@ -52,9 +52,8 @@ if ($Action -eq 'clean') {
     return
 }
 if ($Action -eq 'setup') {
-    $options = @{ Game=$Game; Update=$Update; SeedDirectory=$SeedDirectory }
-    if ($Ref) { $options.Ref = $Ref }
-    & "$root/scripts/setup.ps1" @options
+    . "$root/scripts/dependencies.ps1"
+    Initialize-Dependency -Root $root -Profile $config -SeedDirectory $SeedDirectory -Update:$Update -Ref $Ref
     return
 }
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $root $config.buildDirectory }

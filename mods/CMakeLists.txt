@@ -27,6 +27,8 @@ foreach(i RANGE 0 ${last})
     string(JSON mod MEMBER "${game_json}" mods ${i})
     string(JSON version GET "${game_json}" mods "${mod}")
     add_subdirectory("${mod}")
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/objects-${mod}.txt"
+        CONTENT "$<JOIN:$<TARGET_OBJECTS:${mod}>,\n>\n")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-${mod}.json" CONTENT
         "{\"game\":\"${UE4SS_GAME}\",\"runtimeDll\":\"$<TARGET_FILE:UE4SS>\",\"modDll\":\"$<TARGET_FILE:${mod}>\"}\n")
     add_custom_target("package-${mod}"
