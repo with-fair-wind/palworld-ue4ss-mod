@@ -13,7 +13,6 @@ param(
     [string]$BuildDirectory,
     [ValidateRange(1,64)][int]$Jobs = 4,
     [switch]$Update,
-    [switch]$Migrate,
     [string]$SeedDirectory,
     [string]$Ref,
     [switch]$Runtime,
@@ -38,7 +37,7 @@ if ($Action -eq 'list') {
 Assert-FrameworkName $Game
 if ($Apply -and $Action -ne 'clean') { throw '-Apply requires clean.' }
 if ($Runtime -and $Action -ne 'package') { throw '-Runtime is only for package.' }
-if (($Ref -or $Update -or $Migrate -or $SeedDirectory) -and $Action -ne 'setup') { throw 'Dependency options require setup.' }
+if (($Ref -or $Update -or $SeedDirectory) -and $Action -ne 'setup') { throw 'Dependency options require setup.' }
 if ($Action -in 'new','add') {
     New-GameProfile $root $Game $Mod -Add:($Action -eq 'add')
     return
@@ -53,7 +52,7 @@ if ($Action -eq 'clean') {
     return
 }
 if ($Action -eq 'setup') {
-    $options = @{ Game=$Game; Update=$Update; Migrate=$Migrate; SeedDirectory=$SeedDirectory }
+    $options = @{ Game=$Game; Update=$Update; SeedDirectory=$SeedDirectory }
     if ($Ref) { $options.Ref = $Ref }
     & "$root/scripts/setup.ps1" @options
     return

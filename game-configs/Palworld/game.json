@@ -1,6 +1,5 @@
 {
   "schemaVersion": 1,
-  "dependency": "checkout",
   "source": "build/dependencies/Palworld",
   "buildDirectory": "build/msvc",
   "mods": {
@@ -11,5 +10,6 @@
   "processes": [
     "Palworld*",
     "PalServer*"
-  ]
+  ],
+  "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80"
 }

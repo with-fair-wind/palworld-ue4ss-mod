@@ -9,7 +9,7 @@ PBZEditor 支持背包数量编辑、物品目录和按名称或 ID 搜索。进
 两种发布方式都先完成凭据校验。旧的 `package-PBZEditor` 目标现在与其他游戏一致，只生成 mod 包。
 以下为等价的手动运行包流程。
 
-从仓库根目录执行。PBZ 的依赖由 `game-configs/PhantomBladeZero/RE-UE4SS` gitlink 固定，打包时与适配清单中的 `testedUE4SSCommit` 核对。
+从仓库根目录执行。PBZ 的依赖由 `game.json` 的完整提交 固定，打包时与适配清单中的 `testedUE4SSCommit` 核对。
 
 ```powershell
 pwsh scripts/setup.ps1 -Game PhantomBladeZero

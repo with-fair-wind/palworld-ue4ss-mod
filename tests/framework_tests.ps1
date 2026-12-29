@@ -64,7 +64,6 @@ try {
         $profile[$case.key] = $original
     }
     # Exercise the actual public command against dummy bytes in an isolated runtime.
-    $profile.Remove('commit')
     $profile.delivery = 'existing-runtime'
     $profile.binaryDirectory = 'Binaries/Win64'
     $profile.processes = @('DemoTestProcessNeverRunning')

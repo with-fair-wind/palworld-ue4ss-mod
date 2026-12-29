@@ -11,10 +11,8 @@ function Get-PBZProfile {
     if (@(Compare-Object @($manifest.sourcePackage.Keys | Sort-Object) @('sha256', 'url')).Count -or
         $manifest.sourcePackage.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         $manifest.sourcePackage.url -notmatch '^https://github.com/KintaroModding/ue4ss/releases/tag/') { throw 'Invalid profile source package.' }
-    $gitlink = @(& git.exe -C $Root ls-files --stage -- game-configs/PhantomBladeZero/RE-UE4SS)
-    if ($LASTEXITCODE -ne 0 -or $gitlink.Count -ne 1 -or $gitlink[0] -notmatch '^160000 ([0-9a-f]{40}) 0\tgame-configs/PhantomBladeZero/RE-UE4SS$') { throw 'Missing UE4SS parent gitlink.' }
-    $commit = $Matches[1]
-    if ($manifest.testedUE4SSCommit -cne $commit) { throw 'Profile tested commit does not match parent gitlink.' }
+    $commit = (Get-GameProfile $Root PhantomBladeZero).commit
+    if ($manifest.testedUE4SSCommit -cne $commit) { throw 'Profile tested commit does not match the lock.' }
     $files = @('MemberVariableLayout.ini', 'UE4SS_Signatures/GNatives.lua', 'UE4SS_Signatures/GUObjectArray.lua')
     if (@(Compare-Object @($manifest.files.Keys | Sort-Object) $files).Count) { throw 'Profile must contain exactly the three adaptation files.' }
     foreach ($relative in $files) {

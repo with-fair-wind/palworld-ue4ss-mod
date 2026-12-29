@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "dependency": "checkout",
   "source": "build/dependencies/Example",
   "buildDirectory": "build/example",
   "mods": {
     "ExampleMod": "0.1.0"
-  }
+  },
+  "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80"
 }

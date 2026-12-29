@@ -20,19 +20,9 @@ execute_process(COMMAND "${FRAMEWORK_PWSH}" -NoProfile -File "${profile_reader}"
 file(READ "${profile}" game_json)
 string(JSON dependency GET "${game_json}" source)
 set(framework_source "${CMAKE_SOURCE_DIR}/${dependency}")
-if(NOT EXISTS "${framework_source}/.git" OR NOT EXISTS "${framework_source}/CMakeLists.txt")
-    message(FATAL_ERROR "Initialize the framework with pwsh scripts/setup.ps1 -Game ${UE4SS_GAME}")
-endif()
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${framework_source}" rev-parse HEAD
-    OUTPUT_VARIABLE framework_commit OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-string(JSON pinned ERROR_VARIABLE no_pin GET "${game_json}" commit)
-if(NOT no_pin AND NOT pinned STREQUAL framework_commit)
-    message(FATAL_ERROR "UE4SS differs from game.json. Run setup -Update.")
-endif()
-# setup selects a detached commit; changing it must also recheck native Ninja builds.
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${framework_source}" rev-parse --absolute-git-dir
-    OUTPUT_VARIABLE git_dir OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${git_dir}/HEAD")
+string(JSON framework_commit GET "${game_json}" commit)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${framework_source}/.git/HEAD" "${CMAKE_SOURCE_DIR}/scripts/dependencies.ps1")
 if((DEFINED PALWORLD_CONFIGURED_UE4SS_COMMIT AND NOT PALWORLD_CONFIGURED_UE4SS_COMMIT STREQUAL framework_commit) OR
    (DEFINED CONFIGURED_GAME AND NOT CONFIGURED_GAME STREQUAL UE4SS_GAME) OR
    (DEFINED CONFIGURED_UE4SS_COMMIT AND NOT CONFIGURED_UE4SS_COMMIT STREQUAL framework_commit))
@@ -40,11 +30,6 @@ if((DEFINED PALWORLD_CONFIGURED_UE4SS_COMMIT AND NOT PALWORLD_CONFIGURED_UE4SS_C
 endif()
 set(CONFIGURED_GAME "${UE4SS_GAME}" CACHE INTERNAL "Configured game")
 set(CONFIGURED_UE4SS_COMMIT "${framework_commit}" CACHE INTERNAL "Configured UE4SS revision")
-string(JSON strategy GET "${game_json}" dependency)
-if(strategy STREQUAL "gitlink")
-    execute_process(COMMAND "${FRAMEWORK_PWSH}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/setup.ps1"
-        -Game "${UE4SS_GAME}" -VerifyOnly COMMAND_ERROR_IS_FATAL ANY)
-endif()
 if(EXISTS "${game_dir}/configure.cmake")
     include("${game_dir}/configure.cmake")
 endif()

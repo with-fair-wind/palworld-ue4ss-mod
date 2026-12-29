@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "dependency": "gitlink",
-  "source": "game-configs/PhantomBladeZero/RE-UE4SS",
+  "source": "build/dependencies/PhantomBladeZero",
   "buildDirectory": "build/pbz",
   "mods": {
     "PBZEditor": "0.2.0"
   },
-  "delivery": "verified-runtime"
+  "delivery": "verified-runtime",
+  "commit": "1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd"
 }

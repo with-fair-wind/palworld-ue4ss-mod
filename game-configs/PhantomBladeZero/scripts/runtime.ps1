@@ -57,7 +57,9 @@ function Get-PBZBuild([string]$Root, [string]$BuildDirectory) {
     if (-not $BuildDirectory.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'BuildDirectory must be inside repository build/.' }
     Assert-PBZPaths @($BuildDirectory)
     $profile = Get-PBZProfile $Root
-    $nested = @(Sync-GameGitlink $Root $config.source -VerifyOnly)
+    $source = Join-Path $Root $config.source
+    if ((Get-DependencyCommit $source) -cne $config.commit) { throw 'Wrong UE4SS revision.' }
+    $nested = @(Get-DependencyRevisions $source)
     $info = Get-Content -LiteralPath (Join-Path $BuildDirectory 'build-info.json') -Raw | ConvertFrom-Json -AsHashtable
     if ($info.schemaVersion -ne 1 -or $info.purpose -cne 'PBZ-source-build' -or $info.status -cne 'success' -or
         $info.triplet -cne 'Game__Shipping__Win64' -or $info.ue4ssCommit -cne $profile.ue4ssCommit -or
@@ -78,6 +80,7 @@ function Get-PBZBuild([string]$Root, [string]$BuildDirectory) {
 }
 
 function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory) {
+    $source = Join-Path $Root (Get-GameProfile $Root PhantomBladeZero).source
     $bin = Join-Path $BuildDirectory 'Game__Shipping__Win64/bin'
     $files = [ordered]@{
         'dwmapi.dll' = (Join-Path $bin 'dwmapi.dll')
@@ -87,8 +90,8 @@ function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory) {
         'ue4ss/MemberVariableLayout.ini' = (Join-Path $Root 'game-configs/PhantomBladeZero/MemberVariableLayout.ini')
         'ue4ss/UE4SS_Signatures/GNatives.lua' = (Join-Path $Root 'game-configs/PhantomBladeZero/UE4SS_Signatures/GNatives.lua')
         'ue4ss/UE4SS_Signatures/GUObjectArray.lua' = (Join-Path $Root 'game-configs/PhantomBladeZero/UE4SS_Signatures/GUObjectArray.lua')
-        'ue4ss/Mods/Keybinds/Scripts/main.lua' = (Join-Path $Root 'game-configs/PhantomBladeZero/RE-UE4SS/assets/Mods/Keybinds/Scripts/main.lua')
-        'ue4ss/LICENSE-UE4SS.txt' = (Join-Path $Root 'game-configs/PhantomBladeZero/RE-UE4SS/LICENSE')
+        'ue4ss/Mods/Keybinds/Scripts/main.lua' = (Join-Path $source 'assets/Mods/Keybinds/Scripts/main.lua')
+        'ue4ss/LICENSE-UE4SS.txt' = (Join-Path $source 'LICENSE')
     }
     return $files
 }

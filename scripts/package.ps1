@@ -59,7 +59,7 @@ if ($Clean) {
 }
 
 . "$PSScriptRoot/dependencies.ps1"
-if ($Version -cne $config.mods[$Mod] -or
+if ($Version -cne $config.mods[$Mod] -or $Revision -cne $config.commit -or
     (Get-DependencyCommit (Join-Path $root $config.source)) -cne $Revision) {
     throw 'Version or UE4SS revision changed. Reconfigure before packaging.'
 }

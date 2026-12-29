@@ -20,6 +20,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $gameProfile = Get-GameProfile $root $Game
 Initialize-BuildToolchain
 $commit = Get-DependencyCommit -Directory (Join-Path $root $gameProfile.source)
+if ($commit -cne $gameProfile.commit) { throw 'Lock mismatch. Run setup -Update.' }
 Write-Host "Building against UE4SS $commit"
 if ($PreflightOnly) { return }
 if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root $gameProfile.buildDirectory }

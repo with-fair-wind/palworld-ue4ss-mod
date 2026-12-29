@@ -79,7 +79,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed.' }
     $sourceHashes = Get-BuildSourceHashes -Root $root
     $inputs = Get-PBZProfile -Root $root
-    $nested = @(& git -C $root submodule status --recursive -- game-configs/PhantomBladeZero/RE-UE4SS)
+    $nested = @(Get-DependencyRevisions (Join-Path $root (Get-GameProfile $root PhantomBladeZero).source))
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read nested source revisions.' }
     $inputJson = $inputs | ConvertTo-Json -Depth 8 -Compress
     Initialize-BuildToolchain
@@ -142,7 +142,7 @@ try {
     if ((Get-BuildSourceHashes -Root $root | ConvertTo-Json -Depth 8 -Compress) -cne
         ($sourceHashes | ConvertTo-Json -Depth 8 -Compress)) { throw 'Project build sources changed during compilation.' }
     $after = Get-PBZProfile -Root $root
-    $afterNested = @(& git -C $root submodule status --recursive -- game-configs/PhantomBladeZero/RE-UE4SS)
+    $afterNested = @(Get-DependencyRevisions (Join-Path $root (Get-GameProfile $root PhantomBladeZero).source))
     if ($LASTEXITCODE -ne 0 -or ($after | ConvertTo-Json -Depth 8 -Compress) -cne $inputJson -or
         ($nested -join "`n") -cne ($afterNested -join "`n")) { throw 'Build inputs changed during compilation.' }
     $artifacts = @()

@@ -12,7 +12,7 @@ function Get-GameProfile([string]$Root, [string]$Game) {
     $path = Join-Path $Root "game-configs/$Game/game.json"
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Unknown game: $Game" }
     $config = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-    if ($config.schemaVersion -ne 1 -or $config.dependency -cnotin 'checkout','gitlink' -or
+    if ($config.schemaVersion -ne 1 -or $config.Contains('dependency') -or
         $config.mods -isnot [Collections.IDictionary] -or !$config.mods.Count -or
         ($config.delivery -and $config.delivery -cnotin 'existing-runtime','verified-runtime')) {
         throw "Invalid game profile: $path"
@@ -21,9 +21,7 @@ function Get-GameProfile([string]$Root, [string]$Game) {
         $config.buildDirectory -in 'build/dependencies','build/deploy-backups') {
         throw "Invalid buildDirectory in $path"
     }
-    if ($config.dependency -ceq 'gitlink') {
-        if ($config.source -cne "game-configs/$Game/RE-UE4SS") { throw "Invalid gitlink in $path" }
-    } elseif ($config.source -cne "build/dependencies/$Game") {
+    if ($config.source -cne "build/dependencies/$Game") {
         throw "Invalid checkout path in $path"
     }
     if ($config.delivery -eq 'existing-runtime' -and
@@ -32,12 +30,12 @@ function Get-GameProfile([string]$Root, [string]$Game) {
          @($config.processes | Where-Object { $_ -notmatch '^[A-Za-z0-9_-]+\*?$' }).Count)) {
         throw "Invalid runtime directory or processes in $path"
     }
-    if ($config.delivery -eq 'verified-runtime' -and
-        ($config.dependency -ne 'gitlink' -or !(Test-Path -LiteralPath (Join-Path $Root "game-configs/$Game/scripts/build.ps1")))) {
-        throw "Missing verified runtime provider for $Game"
-    }
-    if ($config.commit -and ($config.dependency -ne 'checkout' -or $config.commit -cnotmatch '^[0-9a-f]{40}$')) {
+    if ($config.commit -isnot [string] -or $config.commit -cnotmatch '^[0-9a-f]{40}$') {
         throw "Invalid dependency commit in $path"
+    }
+    if ($config.delivery -eq 'verified-runtime') {
+        $manifest = Get-Content -LiteralPath "$Root/game-configs/$Game/manifest.json" -Raw | ConvertFrom-Json
+        if ($manifest.testedUE4SSCommit -cne $config.commit) { throw 'Runtime manifest and UE4SS lock disagree.' }
     }
     foreach ($name in $config.mods.Keys) {
         Assert-FrameworkName $name
@@ -80,7 +78,7 @@ function New-GameProfile([string]$Root, [string]$Game, [string]$Mod, [switch]$Ad
                 throw "Build directory already assigned: $build"
             }
         }
-        $profile = [ordered]@{schemaVersion=1; dependency='checkout'; source="build/dependencies/$Game"
+        $profile = [ordered]@{schemaVersion=1; commit='ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80'; source="build/dependencies/$Game"
             buildDirectory=$build; mods=[ordered]@{ $Mod='0.1.0' }}
     }
     $template = Join-Path $Root 'mods/ExampleMod'
@@ -100,5 +98,10 @@ function New-GameProfile([string]$Root, [string]$Game, [string]$Mod, [switch]$Ad
 
 if ($ValidateGame) {
     $ErrorActionPreference = 'Stop'
-    $null = Get-GameProfile (Split-Path $PSScriptRoot -Parent) $ValidateGame
+    . "$PSScriptRoot/dependencies.ps1"
+    $root = Split-Path $PSScriptRoot -Parent
+    $profile = Get-GameProfile $root $ValidateGame
+    if ((Get-DependencyCommit (Join-Path $root $profile.source)) -cne $profile.commit) {
+        throw 'UE4SS differs from game.json. Use setup -Update.'
+    }
 }
