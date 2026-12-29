@@ -26,7 +26,12 @@ math(EXPR last "${count} - 1")
 foreach(i RANGE 0 ${last})
     string(JSON mod MEMBER "${game_json}" mods ${i})
     string(JSON version GET "${game_json}" mods "${mod}")
+    get_property(before GLOBAL PROPERTY MODFW_TEST_NAMES)
     add_subdirectory("${mod}")
+    get_property(after GLOBAL PROPERTY MODFW_TEST_NAMES)
+    if(BUILD_TESTING AND "${before}" STREQUAL "${after}")
+        message(FATAL_ERROR "No tests registered by ${mod}. Register a test or check its exports.")
+    endif()
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/objects-${mod}.txt"
         CONTENT "$<JOIN:$<TARGET_OBJECTS:${mod}>,\n>\n")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-${mod}.json" CONTENT
@@ -39,6 +44,8 @@ foreach(i RANGE 0 ${last})
     add_dependencies("package-${mod}" game-check)
     add_dependencies(package-mod "package-${mod}")
 endforeach()
+# Framework coverage cannot substitute for a missing mod test.
+ue4ss_add_test(ModFrameworkTests Framework.Common "${CMAKE_SOURCE_DIR}/tests/framework_tests.cpp")
 get_property(expected GLOBAL PROPERTY MODFW_TEST_NAMES)
 file(WRITE "${CMAKE_BINARY_DIR}/modfw-tests.txt" "${expected}")
 # Delivery is opt-in. A verified deployment consumes an existing receipt without rebuilding.

@@ -31,7 +31,7 @@ ue4ss_add_mod(PalworldEditor
 ue4ss_add_test(PalworldEditorTests PalworldEditor.SkillEditor
     tests/skill_editor_tests.cpp)
 ue4ss_add_test(PalworldEditorCommonTests PalworldEditor.Common
-    tests/parameter_direction_tests.cpp)
+    tests/player_state_gate_tests.cpp)
 ue4ss_add_test(PalworldEditorModLifecycleTests PalworldEditor.ModLifecycle
     tests/unload_cleanup_scheduler_tests.cpp)
 ue4ss_add_test(PalworldEditorBaseResourceSharingTests PalworldEditor.BaseResourceSharing

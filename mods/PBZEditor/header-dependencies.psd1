@@ -8,6 +8,7 @@
         'framework/include/modfw/parameter_direction.hpp'
         'framework/include/modfw/parameter_layout.hpp'
         'framework/include/modfw/function_params.hpp'
+        'framework/include/modfw/utf8.hpp'
         'mods/PBZEditor/inc/items/item_editor.hpp'
         'mods/PBZEditor/src/items/item_runtime.hpp'
     )

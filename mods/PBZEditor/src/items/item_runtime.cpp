@@ -29,8 +29,8 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealFlags.hpp>
-#include <Windows.h>
 #include <modfw/function_params.hpp>
+#include <modfw/utf8.hpp>
 #undef GetObject
 
 namespace pbz::items {
@@ -38,21 +38,8 @@ namespace {
 using namespace RC::Unreal;
 
 [[nodiscard]] auto utf8(const std::wstring_view value) -> std::string {
-    if (value.empty() || value.size() > 8192) {
-        return {};
-    }
-    const auto size = static_cast<int>(value.size());
-    const auto count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), size,
-                                           nullptr, 0, nullptr, nullptr);
-    if (count <= 0) {
-        return {};
-    }
-    std::string result(static_cast<std::size_t>(count), '\0');
-    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), size, result.data(), count,
-                            nullptr, nullptr) != count) {
-        return {};
-    }
-    return result;
+    // Bound the reflected PBZ text before allocating the UTF-8 result.
+    return value.size() > 8192 ? std::string{} : modfw::to_utf8(value);
 }
 
 [[nodiscard]] auto live(UObject* object) -> bool {

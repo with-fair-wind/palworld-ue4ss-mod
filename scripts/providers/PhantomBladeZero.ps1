@@ -57,7 +57,7 @@ function Assert-VerifiedPaths([string[]]$Paths) {
 
 function Get-VerifiedBuildSources([string]$Root) {
     $config = Get-GameProfile $Root PhantomBladeZero
-    $sources = @('CMakeLists.txt','CMakePresets.json','mods/CMakeLists.txt','.clang-format','mod.ps1',
+    $sources = @('CMakeLists.txt','CMakePresets.json','tests/framework_tests.cpp','mods/CMakeLists.txt','.clang-format','mod.ps1',
         'game-configs/PhantomBladeZero/game.json','scripts/providers/PhantomBladeZero.ps1',
         'mods/PBZEditor/header-dependencies.psd1','mods/PBZEditor/.clang-format')
     # Discover build inputs instead of copying the public header list into the release policy.

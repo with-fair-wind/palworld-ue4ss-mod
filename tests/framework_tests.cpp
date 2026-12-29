@@ -1,12 +1,12 @@
 /**
- * @file parameter_direction_tests.cpp
+ * @file framework_tests.cpp
  * @brief 参数方向纯标志判定测试：覆盖 CPF_Parm/OutParm/ConstParm/ReturnParm 全部 16 种组合。
  */
 #include <iostream>
 
-#include <common/player_state_gate.hpp>
 #include <modfw/parameter_direction.hpp>
 #include <modfw/parameter_layout.hpp>
+#include <modfw/utf8.hpp>
 namespace {
 int failures = 0;
 
@@ -69,12 +69,6 @@ void test_return_value_is_never_input_or_output() {
     CHECK(modfw::is_return_direction(true, false, false, true));
 }
 
-void test_player_state_gate_is_fail_closed() {
-    CHECK(!pal_game::state_gate_allows(std::nullopt));
-    CHECK(!pal_game::state_gate_allows(std::optional<bool>{true}));
-    CHECK(pal_game::state_gate_allows(std::optional<bool>{false}));
-}
-
 void test_parameter_layout() {
     using modfw::parameter_fits;
     using modfw::parameter_units;
@@ -96,13 +90,21 @@ void test_parameter_layout() {
     CHECK(!parameter_fits(8, 4, INT32_MAX, 1));
 }
 
+void test_utf8() {
+    CHECK(modfw::to_utf8(L"").empty());
+    CHECK(modfw::to_utf8(L"ID") == "ID");
+    CHECK(modfw::to_utf8(L"\u7269\U0001F409") == "\xE7\x89\xA9\xF0\x9F\x90\x89");
+    CHECK(modfw::to_utf8(std::wstring_view{L"a\0b", 3}) == std::string("a\0b", 3));
+    CHECK(modfw::to_utf8(std::wstring(1, static_cast<wchar_t>(0xD800))).empty());
+}
+
 int main() {
     test_parameter_layout();
     test_all_flag_combinations();
     test_const_reference_is_input_only();
     test_plain_output_is_writable();
     test_return_value_is_never_input_or_output();
-    test_player_state_gate_is_fail_closed();
+    test_utf8();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;
