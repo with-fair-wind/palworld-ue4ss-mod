@@ -1,13 +1,41 @@
-# Shared source packaging and the two explicit PBZ delivery entry points.
-. (Join-Path $PSScriptRoot 'profile.ps1')
-. (Join-Path $PSScriptRoot '../../../scripts/game.ps1')
-. (Join-Path $PSScriptRoot '../../../scripts/dependencies.ps1')
+# PBZ version baseline, receipt verification, installation and recovery policy.
+. "$PSScriptRoot/../game.ps1"
+. "$PSScriptRoot/../dependencies.ps1"
+
+# Shared by the build and explicit runtime packaging entry points.
+function Get-VerifiedProfile {
+    param([Parameter(Mandatory)][string]$Root)
+    $profileRoot = Join-Path $Root 'game-configs/PhantomBladeZero'
+    $manifestPath = Join-Path $profileRoot 'manifest.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+    $keys = @('schemaVersion', 'gameFileVersion', 'steamAppId', 'steamBuildId', 'testedUE4SSCommit', 'sourcePackage', 'files')
+    if (@(Compare-Object @($manifest.Keys | Sort-Object) @($keys | Sort-Object)).Count -or
+        $manifest.schemaVersion -ne 1 -or $manifest.gameFileVersion -ne 'CL-302256_JKS-17280' -or
+        $manifest.steamAppId -ne 4115450 -or $manifest.steamBuildId -ne 26367565) { throw 'Unsupported PBZ profile schema or game baseline.' }
+    if (@(Compare-Object @($manifest.sourcePackage.Keys | Sort-Object) @('sha256', 'url')).Count -or
+        $manifest.sourcePackage.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $manifest.sourcePackage.url -notmatch '^https://github.com/KintaroModding/ue4ss/releases/tag/') { throw 'Invalid profile source package.' }
+    $commit = (Get-GameProfile $Root PhantomBladeZero).commit
+    if ($manifest.testedUE4SSCommit -cne $commit) { throw 'Profile tested commit does not match the lock.' }
+    $files = @('MemberVariableLayout.ini', 'UE4SS_Signatures/GNatives.lua', 'UE4SS_Signatures/GUObjectArray.lua')
+    if (@(Compare-Object @($manifest.files.Keys | Sort-Object) $files).Count) { throw 'Profile must contain exactly the three adaptation files.' }
+    foreach ($relative in $files) {
+        if ($manifest.files[$relative] -cnotmatch '^[0-9a-f]{64}$' -or
+            (Get-FileHash -LiteralPath (Join-Path $profileRoot $relative) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $manifest.files[$relative]) { throw "Profile hash mismatch: $relative" }
+    }
+    return [ordered]@{
+        manifest = $manifest
+        ue4ssCommit = $commit
+        profileManifestSha256 = (Get-FileHash -LiteralPath $manifestPath).Hash.ToLowerInvariant()
+        configSha256 = (Get-FileHash -LiteralPath (Join-Path $Root 'game-configs/PhantomBladeZero/UE4SS-settings.ini')).Hash.ToLowerInvariant()
+    }
+}
 
 function Get-PBZHash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-function Assert-PBZPaths([string[]]$Paths) {
+function Assert-VerifiedPaths([string[]]$Paths) {
     # Check each ancestor once, before any write, including ancestors outside the repository.
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($path in $Paths) {
@@ -23,40 +51,36 @@ function Assert-PBZPaths([string[]]$Paths) {
     }
 }
 
-function Get-PBZBuildSources([string]$Root) {
-    $sources = @(
-        'CMakeLists.txt', 'CMakePresets.json', 'mods/CMakeLists.txt', '.clang-format',
-        'cmake/MSVCHeaderDependencies.cmake', 'cmake/Tooling.cmake', 'cmake/Mod.cmake',
-        'cmake/CheckTests.cmake', 'cmake/RunClangFormat.cmake', 'scripts/package.ps1',
-        'scripts/toolchain.ps1', 'scripts/game.ps1', 'scripts/setup.ps1', 'scripts/dependencies.ps1',
-        'framework/include/modfw/pin_module.hpp', 'framework/include/modfw/parameter_direction.hpp',
-        'framework/include/modfw/parameter_layout.hpp', 'framework/include/modfw/function_params.hpp',
-        'game-configs/PhantomBladeZero/game.json', 'game-configs/PhantomBladeZero/configure.cmake',
-        'game-configs/PhantomBladeZero/delivery.cmake', 'game-configs/PhantomBladeZero/scripts/package.ps1',
-        'game-configs/PhantomBladeZero/scripts/build.ps1', 'game-configs/PhantomBladeZero/scripts/profile.ps1',
-        'game-configs/PhantomBladeZero/scripts/runtime.ps1', 'mods/PBZEditor/header-dependencies.psd1',
-        'mods/PBZEditor/.clang-format', 'mods/PBZEditor/CMakeLists.txt'
-    )
-    $mod = Join-Path $Root 'mods/PBZEditor'
-    foreach ($file in Get-ChildItem -LiteralPath $mod -File -Recurse) {
-        if ($file.Extension -in @('.cpp', '.hpp', '.h', '.inl')) {
-            $sources += [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
+function Get-VerifiedBuildSources([string]$Root) {
+    $config = Get-GameProfile $Root PhantomBladeZero
+    $sources = @('CMakeLists.txt','CMakePresets.json','mods/CMakeLists.txt','.clang-format','mod.ps1',
+        'game-configs/PhantomBladeZero/game.json','scripts/providers/PhantomBladeZero.ps1',
+        'mods/PBZEditor/header-dependencies.psd1','mods/PBZEditor/.clang-format')
+    # Discover build inputs instead of copying the public header list into the release policy.
+    $folders = @('cmake','framework/include') + @($config.mods.Keys | ForEach-Object { "mods/$_" })
+    $files = @(Get-ChildItem -LiteralPath "$Root/scripts" -Filter '*.ps1' -File)
+    foreach ($folder in $folders) {
+        $files += Get-ChildItem -LiteralPath "$Root/$folder" -File -Recurse | Where-Object {
+            $_.Extension -in '.cpp','.c','.cc','.cxx','.hpp','.h','.inl','.cmake','.psd1' -or $_.Name -eq 'CMakeLists.txt'
         }
     }
+    foreach ($file in $files) {
+        $sources += [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\','/')
+    }
     $sources = @($sources | Sort-Object -Unique)
-    Assert-PBZPaths @($sources | ForEach-Object { Join-Path $Root $_ })
+    Assert-VerifiedPaths @($sources | ForEach-Object { Join-Path $Root $_ })
     return $sources
 }
 
-function Get-PBZBuild([string]$Root, [string]$BuildDirectory) {
+function Get-VerifiedBuild([string]$Root, [string]$BuildDirectory) {
     $config = Get-GameProfile $Root 'PhantomBladeZero'
     if (-not $BuildDirectory) { $BuildDirectory = Join-Path $Root $config.buildDirectory }
     if (-not [IO.Path]::IsPathRooted($BuildDirectory)) { $BuildDirectory = Join-Path $Root $BuildDirectory }
     $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory).TrimEnd('\', '/')
     $prefix = [IO.Path]::GetFullPath((Join-Path $Root 'build')) + [IO.Path]::DirectorySeparatorChar
     if (-not $BuildDirectory.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'BuildDirectory must be inside repository build/.' }
-    Assert-PBZPaths @($BuildDirectory)
-    $profile = Get-PBZProfile $Root
+    Assert-VerifiedPaths @($BuildDirectory)
+    $profile = Get-VerifiedProfile $Root
     $source = Join-Path $Root $config.source
     if ((Get-DependencyCommit $source) -cne $config.commit) { throw 'Wrong UE4SS revision.' }
     $nested = @(Get-DependencyRevisions $source)
@@ -65,7 +89,7 @@ function Get-PBZBuild([string]$Root, [string]$BuildDirectory) {
         $info.triplet -cne 'Game__Shipping__Win64' -or $info.ue4ssCommit -cne $profile.ue4ssCommit -or
         $info.profileManifestSha256 -cne $profile.profileManifestSha256 -or $info.configSha256 -cne $profile.configSha256 -or
         $info.toolchain.compiler -cne 'MSVC' -or $info.toolchain.architecture -cne 'x64') { throw 'Invalid or stale build receipt. Build again.' }
-    $sources = @(Get-PBZBuildSources $Root)
+    $sources = @(Get-VerifiedBuildSources $Root)
     if (@(Compare-Object @($info.sourceFiles.Keys | Sort-Object) @($sources | Sort-Object)).Count) { throw 'Build source receipt is incomplete.' }
     foreach ($relative in $sources) {
         if ((Get-PBZHash (Join-Path $Root $relative)) -cne $info.sourceFiles[$relative]) { throw "Source changed since build: $relative" }
@@ -96,14 +120,14 @@ function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory) {
     return $files
 }
 
-function New-PBZRuntime([string]$Root, [string]$BuildDirectory) {
-    $build = Get-PBZBuild $Root $BuildDirectory
+function New-VerifiedRuntime([string]$Root, [string]$BuildDirectory) {
+    $build = Get-VerifiedBuild $Root $BuildDirectory
     $files = Get-PBZRuntimeFiles $Root $build.directory
     $generated = @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
     $destination = Join-Path $build.directory 'runtime/PhantomBladeZero'
     $allowed = @($files.Keys) + $generated
     $paths = @($destination) + @($allowed | ForEach-Object { Join-Path $destination $_ }) + @($files.Values)
-    Assert-PBZPaths @($destination)
+    Assert-VerifiedPaths @($destination)
     if (Test-Path -LiteralPath $destination) {
         # Enumeration does not follow junctions; every discovered entry is checked below.
         $entries = @(Get-ChildItem -LiteralPath $destination -Recurse -Force)
@@ -112,7 +136,7 @@ function New-PBZRuntime([string]$Root, [string]$BuildDirectory) {
             if ([IO.Path]::GetRelativePath($destination, $file.FullName).Replace('\', '/') -cnotin $allowed) { throw "Unexpected staging file preserved: $($file.FullName)" }
         }
     }
-    Assert-PBZPaths $paths
+    Assert-VerifiedPaths $paths
     foreach ($relative in $allowed) {
         $target = Join-Path $destination $relative
         [IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
@@ -176,17 +200,17 @@ function Restore-PBZFiles([hashtable]$Receipt, [string]$BackupDirectory, $Files,
     return ($errors.Count -eq 0)
 }
 
-function Invoke-PBZDelivery {
+function Invoke-VerifiedDelivery {
     param([string]$Root, [string]$InstallDirectory, [string]$BuildDirectory, [switch]$InitialInstall, [string]$Restore)
     $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
     $backupRoot = Join-Path $Root 'build/deploy-backups'
-    $profile = Get-PBZProfile $Root
+    $profile = Get-VerifiedProfile $Root
     $receipt = $null
     if ($Restore) {
         $receiptPath = [IO.Path]::GetFullPath($Restore)
         $backupDirectory = Split-Path $receiptPath -Parent
         if ((Split-Path $backupDirectory -Parent) -ine $backupRoot -or (Split-Path $receiptPath -Leaf) -cne 'receipt.json') { throw 'Restore requires a receipt inside this repository build/deploy-backups/<id>/.' }
-        Assert-PBZPaths @($receiptPath)
+        Assert-VerifiedPaths @($receiptPath)
         $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json -AsHashtable
         if ($receipt.schemaVersion -ne 1 -or $receipt.purpose -cne 'PBZ-delivery' -or $receipt.repository -ine $Root -or
             $receipt.mode -cnotin @('install', 'deploy')) { throw 'Invalid delivery receipt.' }
@@ -229,7 +253,7 @@ function Invoke-PBZDelivery {
         }
         $paths += @($receiptPath) + @($receipt.createdDirectories)
     }
-    Assert-PBZPaths $paths
+    Assert-VerifiedPaths $paths
     if ((Get-PBZGameVersion $executable) -cne $profile.manifest.gameFileVersion) { throw 'Unsupported PBZ executable FileVersion.' }
     Assert-PBZStopped
     Assert-PBZUnlocked $targets
@@ -257,8 +281,8 @@ function Invoke-PBZDelivery {
             if (-not (Test-Path -LiteralPath (Join-Path $destination $relative) -PathType Leaf)) { throw 'Install the full runtime first, including the PBZEditor enable marker.' }
         }
     }
-    # New-PBZRuntime validates dependency, receipt, source hashes and artifacts before staging.
-    $runtime = New-PBZRuntime $Root $BuildDirectory
+    # New-VerifiedRuntime validates dependency, receipt, source hashes and artifacts before staging.
+    $runtime = New-VerifiedRuntime $Root $BuildDirectory
     $backupDirectory = Join-Path $backupRoot ([Guid]::NewGuid().ToString('N'))
     if (Test-Path -LiteralPath $backupDirectory) { throw 'Backup directory collision.' }
     $receiptPath = Join-Path $backupDirectory 'receipt.json'

@@ -11,5 +11,7 @@
     "Palworld*",
     "PalServer*"
   ],
-  "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80"
+  "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80",
+  "environment": "PALWORLD",
+  "deployAlias": "deploy-ue4ss"
 }

@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$EvidenceDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $root 'game-configs/PhantomBladeZero/scripts/runtime.ps1')
+. (Join-Path $root 'scripts/providers/PhantomBladeZero.ps1')
 $buildRelative = (Get-GameProfile $root 'PhantomBladeZero').buildDirectory
 $fixture = Join-Path $root ('.qa-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $game = Join-Path $fixture 'game space'
@@ -30,7 +30,7 @@ $cases = [Collections.Generic.List[object]]::new()
 $ownedFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $originalCopy = ${function:Copy-PBZFile}
 $originalVerify = ${function:Assert-PBZFile}
-$version = (Get-PBZProfile $root).manifest.gameFileVersion
+$version = (Get-VerifiedProfile $root).manifest.gameFileVersion
 function Get-PBZGameVersion([string]$Executable) {
     if (-not (Test-Path -LiteralPath $Executable -PathType Leaf)) { throw 'Fixture executable missing.' }
     return $script:version
@@ -40,7 +40,7 @@ function Assert-FixturePath([string]$Base, [string]$Path) {
     if (-not $full.StartsWith([IO.Path]::GetFullPath($Base) + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw "Cleanup bounds failed: $full"
     }
-    Assert-PBZPaths @($full)
+    Assert-VerifiedPaths @($full)
 }
 function Remove-FixtureFile([string]$Base, [string]$Path) {
     Assert-FixturePath $Base $Path
@@ -76,7 +76,7 @@ function Case([string]$Name, [scriptblock]$Action) {
     $cases.Add(@{scenario=$Name; observable='PASS'; invocation='deploy_tests.ps1: ' + $Name})
     Write-Host "PASS $Name"
 }
-function Deliver { Invoke-PBZDelivery -Root $root -InstallDirectory $game }
+function Deliver { Invoke-VerifiedDelivery -Root $root -InstallDirectory $game }
 function Pair-Old { Put 'ue4ss/UE4SS.dll' 'old-runtime'; Put 'ue4ss/Mods/PBZEditor/dlls/main.dll' 'old-mod' }
 function Assert-Old {
     Check (([IO.File]::ReadAllText((Join-Path $destination 'ue4ss/UE4SS.dll'))) -ceq 'old-runtime') 'Runtime was not restored'
@@ -96,11 +96,11 @@ $deleted = [Collections.Generic.List[string]]::new()
 $removedDirectories = [Collections.Generic.List[string]]::new()
 $cleanup = @{}
 try {
-    Assert-PBZPaths @($fixture, $sentinel)
+    Assert-VerifiedPaths @($fixture, $sentinel)
     Put 'PBZ.exe' 'test executable: version boundary replaced only inside test scope'
     Put 'ue4ss/Mods/Other/sentinel.txt' 'keep other mod'
     $otherHash = Get-PBZHash (Join-Path $destination 'ue4ss/Mods/Other/sentinel.txt')
-    $runtime = New-PBZRuntime $root ''
+    $runtime = New-VerifiedRuntime $root ''
     $runtimeFiles = @((Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)).Keys) + @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
     foreach ($relative in $runtimeFiles) { $null = $ownedFiles.Add((Join-Path $destination $relative)) }
     Case 'source staging hashes and exactly two enabled mods' {
@@ -111,9 +111,9 @@ try {
         Check (@(Get-ChildItem (Join-Path $runtime 'ue4ss/Mods') -Directory).Count -eq 2) 'Unexpected mod directory'
     }
     Case 'initial install then explicit restore restores absence' {
-        $receipt = Invoke-PBZDelivery -Root $root -InstallDirectory $game -InitialInstall
+        $receipt = Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall
         Check (Test-Path (Join-Path $destination 'ue4ss/Mods/PBZEditor/enabled.txt')) 'Initial install marker missing'
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         foreach ($relative in $runtimeFiles) { Check (-not (Test-Path (Join-Path $destination $relative))) "Expected absent: $relative" }
     }
     Case 'initial existing proxy and new file failure restores original presence' {
@@ -123,19 +123,19 @@ try {
             if ($Source.StartsWith($runtime + '\', [StringComparison]::OrdinalIgnoreCase) -and $Destination -like '*PBZEditor*dlls*main.dll') { $script:hit++; throw 'injected initial file failure' }
             & $script:originalCopy $Source $Destination
         }
-        Expect-Failure { Invoke-PBZDelivery -Root $root -InstallDirectory $game -InitialInstall } 'original files restored' | Out-Null
+        Expect-Failure { Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall } 'original files restored' | Out-Null
         Check ($script:hit -eq 1) 'Initial fault not reached'
         Check (([IO.File]::ReadAllText((Join-Path $destination 'dwmapi.dll'))) -ceq 'old-proxy') 'Proxy not restored'
         Check (-not (Test-Path (Join-Path $destination 'ue4ss/UE4SS.dll'))) 'New runtime not removed'
     }
     Case 'initial install replaces old adaptation and explicit restore returns its bytes' {
         Put 'ue4ss/MemberVariableLayout.ini' 'old-layout'
-        $receipt = Invoke-PBZDelivery -Root $root -InstallDirectory $game -InitialInstall
+        $receipt = Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall
         Check ((Get-PBZHash (Join-Path $destination 'ue4ss/MemberVariableLayout.ini')) -ceq (Get-PBZHash (Join-Path $runtime 'ue4ss/MemberVariableLayout.ini'))) 'Initial install did not repair profile'
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         Check (([IO.File]::ReadAllText((Join-Path $destination 'ue4ss/MemberVariableLayout.ini'))) -ceq 'old-layout') 'Old profile not restored'
     }
-    Invoke-PBZDelivery -Root $root -InstallDirectory $game -InitialInstall | Out-Null
+    Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall | Out-Null
     Pair-Old
     $stable = @{}
     foreach ($relative in @('dwmapi.dll', 'ue4ss/UE4SS-settings.ini', 'ue4ss/MemberVariableLayout.ini', 'ue4ss/Mods/mods.txt')) { $stable[$relative] = Get-PBZHash (Join-Path $destination $relative) }
@@ -149,7 +149,7 @@ try {
         $second = Deliver
         Check ($receipt -ne $second) 'Repeated deployment did not produce a distinct backup'
         Check ((Get-PBZHash (Join-Path $destination 'ue4ss/UE4SS.dll')) -ceq (Get-PBZHash (Join-Path $runtime 'ue4ss/UE4SS.dll'))) 'Runtime copy mismatch'
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         Assert-Old
         foreach ($relative in $stable.Keys) { Check ((Get-PBZHash (Join-Path $destination $relative)) -ceq $stable[$relative]) "Daily changed $relative" }
     }
@@ -204,7 +204,7 @@ try {
     Pair-Old
     Case 'unsupported game version refuses before writes' {
         $script:version = 'unsupported'
-        try { Expect-Failure { Deliver } 'Unsupported PBZ' | Out-Null; Assert-Old } finally { $script:version = (Get-PBZProfile $root).manifest.gameFileVersion }
+        try { Expect-Failure { Deliver } 'Unsupported PBZ' | Out-Null; Assert-Old } finally { $script:version = (Get-VerifiedProfile $root).manifest.gameFileVersion }
     }
     Case 'running game refuses before writes' {
         function Assert-PBZStopped { throw 'Fully exit PBZ test process boundary' }
@@ -238,14 +238,14 @@ try {
         finally { [IO.File]::WriteAllBytes($path, $bytes) }
     }
     Case 'restore rejects outside or corrupted receipt before writes' {
-        Expect-Failure { Invoke-PBZDelivery -Root $root -Restore (Join-Path $fixture 'receipt.json') } 'Restore requires' | Out-Null
+        Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore (Join-Path $fixture 'receipt.json') } 'Restore requires' | Out-Null
         $receipt = Deliver
         $bytes = [IO.File]::ReadAllBytes($receipt)
         try {
             [IO.File]::WriteAllText($receipt, ([IO.File]::ReadAllText($receipt).Replace('PBZ-delivery', 'wrong-purpose')))
-            Expect-Failure { Invoke-PBZDelivery -Root $root -Restore $receipt } 'Invalid delivery receipt' | Out-Null
+            Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Invalid delivery receipt' | Out-Null
         } finally { [IO.File]::WriteAllBytes($receipt, $bytes) }
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         Assert-Old
     }
     Case 'corrupted backup refuses restore before writes' {
@@ -255,23 +255,23 @@ try {
         $before = Get-PBZHash (Join-Path $destination 'ue4ss/UE4SS.dll')
         try {
             [IO.File]::WriteAllText($backup, 'corrupt backup')
-            Expect-Failure { Invoke-PBZDelivery -Root $root -Restore $receipt } 'Readback mismatch' | Out-Null
+            Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Readback mismatch' | Out-Null
             Check ((Get-PBZHash (Join-Path $destination 'ue4ss/UE4SS.dll')) -ceq $before) 'Corrupted backup modified target'
         } finally { [IO.File]::WriteAllBytes($backup, $bytes) }
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         Assert-Old
     }
     Case 'cross-volume and repository collision refuse before writes' {
         $otherDrive = if ([IO.Path]::GetPathRoot($root) -ine 'C:\') { 'C:\PBZ-unwritten-fixture' } else { 'D:\PBZ-unwritten-fixture' }
-        Expect-Failure { Invoke-PBZDelivery -Root $root -InstallDirectory $otherDrive } 'same volume' | Out-Null
-        Expect-Failure { Invoke-PBZDelivery -Root $root -InstallDirectory (Join-Path $root 'build') } 'collides' | Out-Null
+        Expect-Failure { Invoke-VerifiedDelivery -Root $root -InstallDirectory $otherDrive } 'same volume' | Out-Null
+        Expect-Failure { Invoke-VerifiedDelivery -Root $root -InstallDirectory (Join-Path $root 'build') } 'collides' | Out-Null
         Assert-Old
     }
     Case 'reparse game ancestor refuses before writes' {
         $link = Join-Path $fixture 'linked game'
         Assert-FixturePath $fixture $link
         New-Item -ItemType Junction -Path $link -Target $game | Out-Null
-        try { Expect-Failure { Invoke-PBZDelivery -Root $root -InstallDirectory $link } 'Reparse paths' | Out-Null; Assert-Old }
+        try { Expect-Failure { Invoke-VerifiedDelivery -Root $root -InstallDirectory $link } 'Reparse paths' | Out-Null; Assert-Old }
         finally {
             Assert-FixturePath $root (Split-Path $link -Parent)
             $junction = Get-Item -LiteralPath $link -Force
@@ -286,7 +286,7 @@ try {
         if (Test-Path -LiteralPath $path) { throw 'Staging sentinel collision' }
         [IO.File]::WriteAllText($path, 'keep')
         try {
-            Expect-Failure { New-PBZRuntime $root '' } 'Unexpected staging file preserved' | Out-Null
+            Expect-Failure { New-VerifiedRuntime $root '' } 'Unexpected staging file preserved' | Out-Null
             Check (([IO.File]::ReadAllText($path)) -ceq 'keep') 'Unknown staging file changed'
         } finally { Remove-FixtureFile $runtime $path }
     }
@@ -359,19 +359,19 @@ try {
                         'hash' { $item.originalHash = '0' * 64 }
                     }
                     Save-PBZDeliveryReceipt $r $receipt
-                    Expect-Failure { Invoke-PBZDelivery -Root $root -Restore $receipt } 'Invalid backup entry|Readback mismatch' | Out-Null
+                    Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Invalid backup entry|Readback mismatch' | Out-Null
                     for ($i = 0; $i -lt 2; $i++) {
                         Check ((Get-PBZHash (Join-Path $destination $r.files[$i].path)) -ceq $expected[$i]) 'Malformed receipt changed pair'
                     }
                     Check ($script:writes -eq 0) 'Malformed restore reached target writer'
                 }
             } finally { [IO.File]::WriteAllText($receipt, $pristine) }
-            Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+            Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
             Assert-Old
         }
     }
     Case 'install absence conflicts with a numbered backup before any restore' {
-        $receipt = Invoke-PBZDelivery -Root $root -InstallDirectory $game -InitialInstall
+        $receipt = Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall
         $pristine = Get-Content $receipt -Raw
         $r = $pristine | ConvertFrom-Json -AsHashtable
         $item = $r.files[-1]
@@ -380,16 +380,16 @@ try {
         $item.originalHash = $null
         Save-PBZDeliveryReceipt $r $receipt
         try {
-            Expect-Failure { Invoke-PBZDelivery -Root $root -Restore $receipt } 'Unexpected backup for absent original' | Out-Null
+            Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Unexpected backup for absent original' | Out-Null
             foreach ($file in $r.files) { Assert-PBZFile (Join-Path $destination $file.path) $file.installedHash }
         } finally { [IO.File]::WriteAllText($receipt, $pristine) }
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         Assert-Old
     }
     Case 'malicious cleanup receipt cannot escape or delete an unknown entry' {
         $receipt = Deliver
         $dir = Split-Path $receipt -Parent
-        Invoke-PBZDelivery -Root $root -Restore $receipt | Out-Null
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
         $r = Get-Content $receipt -Raw | ConvertFrom-Json -AsHashtable
         $r.files[0].backup = [IO.Path]::GetRelativePath($dir, $sentinel)
         Save-PBZDeliveryReceipt $r $receipt

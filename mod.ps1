@@ -59,7 +59,7 @@ if ($Action -eq 'setup') {
 }
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $root $config.buildDirectory }
 $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
-$provider = Join-Path $root "game-configs/$Game/scripts"
+$provider = Join-Path $root "scripts/providers/$Game.ps1"
 $verified = $config.delivery -eq 'verified-runtime'
 
 if ($Action -in 'build','test','package') {
@@ -67,13 +67,6 @@ if ($Action -in 'build','test','package') {
     $target = if ($Mod) { $Mod } else { 'game-mods' }
     if ($Action -eq 'package') {
         $target = if ($Runtime) { 'package-runtime' } elseif ($Mod) { "package-$Mod" } else { 'package-mod' }
-        if ($verified) {
-            # The provider checks source and artifact hashes before issuing a receipt.
-            & "$provider/build.ps1" -BuildDirectory $BuildDirectory -Jobs $Jobs
-            . "$root/scripts/toolchain.ps1"
-            Invoke-GameBuild -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $target
-            return
-        }
     }
     & "$root/scripts/build.ps1" -Game $Game -BuildDirectory $BuildDirectory -Jobs $Jobs -Target $target -Test:($Action -eq 'test')
     return
@@ -82,14 +75,16 @@ if ($Action -in 'build','test','package') {
 # No game writes are reachable above this point.
 if ($Action -ne 'restore' -and $Receipt) { throw 'Use restore -Receipt <receipt.json>.' }
 if ($verified) {
+    . $provider
     if ($RuntimeDirectory -or $Mod) { throw 'Verified delivery operates on the whole game installation.' }
     if ($Action -eq 'restore') {
         if (!$Receipt -or $InstallDirectory) { throw 'Use restore -Receipt <receipt.json>.' }
-        & "$provider/deploy.ps1" -Restore $Receipt
+        $recovery = Invoke-VerifiedDelivery -Root $root -Restore $Receipt
     } else {
         if (!$InstallDirectory) { throw 'Specify -InstallDirectory.' }
-        & "$provider/deploy.ps1" -InitialInstall:($Action -eq 'install') -InstallDirectory $InstallDirectory -BuildDirectory $BuildDirectory
+        $recovery = Invoke-VerifiedDelivery -Root $root -InitialInstall:($Action -eq 'install') -InstallDirectory $InstallDirectory -BuildDirectory $BuildDirectory
     }
+    Write-Host "Completed. Recovery receipt: $recovery"
 } elseif ($Action -eq 'deploy' -and $config.delivery -eq 'existing-runtime') {
     & "$root/scripts/deploy.ps1" -Game $Game -Mod $Mod -BuildDirectory $BuildDirectory -InstallDirectory $InstallDirectory -RuntimeDirectory $RuntimeDirectory
 } else {

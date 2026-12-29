@@ -6,5 +6,8 @@
     "PBZEditor": "0.2.0"
   },
   "delivery": "verified-runtime",
-  "commit": "1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd"
+  "commit": "1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd",
+  "environment": "PBZ",
+  "deployAlias": "deploy-pbz",
+  "runtimeName": "PBZEditor"
 }

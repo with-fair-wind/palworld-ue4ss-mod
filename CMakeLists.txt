@@ -30,8 +30,9 @@ if((DEFINED PALWORLD_CONFIGURED_UE4SS_COMMIT AND NOT PALWORLD_CONFIGURED_UE4SS_C
 endif()
 set(CONFIGURED_GAME "${UE4SS_GAME}" CACHE INTERNAL "Configured game")
 set(CONFIGURED_UE4SS_COMMIT "${framework_commit}" CACHE INTERNAL "Configured UE4SS revision")
-if(EXISTS "${game_dir}/configure.cmake")
-    include("${game_dir}/configure.cmake")
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+   OR NOT CMAKE_BUILD_TYPE STREQUAL "Game__Shipping__Win64")
+    message(FATAL_ERROR "Use the MSVC x64 Game__Shipping__Win64 preset.")
 endif()
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR STREQUAL "Ninja")
     include(cmake/MSVCHeaderDependencies.cmake)

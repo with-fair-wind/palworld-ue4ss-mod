@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-# Ordinary mod archives only. Verified runtime assembly belongs to the game provider.
+# Archive verified runtime trees or standalone DLLs. Never write to an installation.
 [CmdletBinding(DefaultParameterSetName='Package')]
 param(
     [Parameter(Mandatory)][string]$Game,
@@ -8,6 +8,8 @@ param(
     [Parameter(Mandatory,ParameterSetName='Package')][string]$Revision,
     [Parameter(Mandatory,ParameterSetName='Package')][string]$Dll,
     [Parameter(Mandatory,ParameterSetName='Package')][string]$Out,
+    [Parameter(Mandatory,ParameterSetName='Runtime')][switch]$Runtime,
+    [Parameter(Mandatory,ParameterSetName='Runtime')][string]$BuildDirectory,
     [Parameter(Mandatory,ParameterSetName='Clean')][switch]$Clean,
     [Parameter(ParameterSetName='Clean')][switch]$Apply
 )
@@ -57,6 +59,25 @@ if ($Clean) {
     }
     return
 }
+
+if ($config.delivery -eq 'verified-runtime') {
+    . "$PSScriptRoot/providers/$Game.ps1"
+    if ($Runtime) {
+        $tree = New-VerifiedRuntime $root $BuildDirectory
+        $Out = Join-Path $BuildDirectory 'packages'
+        $archive = Join-Path $Out "$($config.runtimeName)-v$($config.mods[$config.runtimeName])-runtime.zip"
+        $temp = Join-Path $Out ([IO.Path]::GetRandomFileName())
+        Assert-VerifiedPaths @($archive,$temp)
+        [IO.Directory]::CreateDirectory($Out) | Out-Null
+        try {
+            [IO.Compression.ZipFile]::CreateFromDirectory($tree,$temp)
+            [IO.File]::Move($temp,$archive,$true)
+        } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+        Write-Host "Packaged $archive"
+        return
+    }
+    $null = Get-VerifiedBuild $root (Split-Path $Out -Parent)
+} elseif ($Runtime) { throw "No runtime package for $Game." }
 
 . "$PSScriptRoot/dependencies.ps1"
 if ($Version -cne $config.mods[$Mod] -or $Revision -cne $config.commit -or

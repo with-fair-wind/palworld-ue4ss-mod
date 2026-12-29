@@ -33,7 +33,13 @@ function Get-GameProfile([string]$Root, [string]$Game) {
     if ($config.commit -isnot [string] -or $config.commit -cnotmatch '^[0-9a-f]{40}$') {
         throw "Invalid dependency commit in $path"
     }
+    if (($config.environment -and $config.environment -cnotmatch '^[A-Z][A-Z0-9_]*$') -or
+        ($config.deployAlias -and $config.deployAlias -cnotmatch '^deploy-[a-z0-9-]+$')) { throw 'Invalid deployment settings.' }
     if ($config.delivery -eq 'verified-runtime') {
+        if ($config.runtimeName -cnotin $config.mods.Keys -or
+            !(Test-Path -LiteralPath "$Root/scripts/providers/$Game.ps1" -PathType Leaf)) {
+            throw "Missing runtime provider or primary mod for $Game"
+        }
         $manifest = Get-Content -LiteralPath "$Root/game-configs/$Game/manifest.json" -Raw | ConvertFrom-Json
         if ($manifest.testedUE4SSCommit -cne $config.commit) { throw 'Runtime manifest and UE4SS lock disagree.' }
     }
