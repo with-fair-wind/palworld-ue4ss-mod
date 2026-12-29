@@ -30,7 +30,7 @@
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealFlags.hpp>
 #include <Windows.h>
-#include <modfw/parameter_direction.hpp>
+#include <modfw/function_params.hpp>
 #undef GetObject
 
 namespace pbz::items {
@@ -99,76 +99,13 @@ template <typename T>
     return live(result) && class_named(result->GetClassPrivate(), expected) ? result : nullptr;
 }
 
-/** Parameters use reflected size/alignment and engine initialization, including owned arrays. */
-class FunctionParams {
-public:
-    explicit FunctionParams(UFunction* function) : function_(function) {
-        const auto bytes =
-            std::max<std::int32_t>(function->GetParmsSize(), function->GetPropertiesSize());
-        if (bytes <= 0 || bytes > 1024 * 1024 ||
-            function->GetMinAlignment() > alignof(std::max_align_t)) {
-            throw std::runtime_error("Unsupported reflected parameter storage.");
-        }
-        storage_.resize((static_cast<std::size_t>(bytes) + sizeof(std::max_align_t) - 1) /
-                        sizeof(std::max_align_t));
-        function_->InitializeStruct(data());
-    }
-    FunctionParams(const FunctionParams&) = delete;
-    auto operator=(const FunctionParams&) -> FunctionParams& = delete;
-    ~FunctionParams() noexcept {
-        try {
-            function_->DestroyStruct(data());
-        } catch (...) {
-            try {
-                RC::Output::send<RC::LogLevel::Error>(
-                    STR("PBZEditor: parameter destruction failed.\n"));
-            } catch (...) {
-                // The output sink may already be unavailable during process shutdown.
-            }
-        }
-    }
-    [[nodiscard]] auto data() noexcept -> void* {
-        return storage_.data();
-    }
-
-private:
-    UFunction* function_;
-    std::vector<std::max_align_t> storage_;
-};
-
-[[nodiscard]] auto input(FProperty* member) -> bool {
-    return member != nullptr &&
-           modfw::is_input_direction(member->HasAnyPropertyFlags(CPF_Parm),
-                                     member->HasAnyPropertyFlags(CPF_OutParm),
-                                     member->HasAnyPropertyFlags(CPF_ConstParm),
-                                     member->HasAnyPropertyFlags(CPF_ReturnParm));
-}
-
-[[nodiscard]] auto output(FProperty* member) -> bool {
-    return member != nullptr &&
-           modfw::is_output_direction(member->HasAnyPropertyFlags(CPF_Parm),
-                                      member->HasAnyPropertyFlags(CPF_OutParm),
-                                      member->HasAnyPropertyFlags(CPF_ConstParm),
-                                      member->HasAnyPropertyFlags(CPF_ReturnParm));
-}
+using modfw::FunctionParams;
+using modfw::is_input_parameter;
+using modfw::is_output_parameter;
 
 [[nodiscard]] auto exact(UFunction* function, const std::size_t count) -> bool {
-    if (function == nullptr || !function->HasAnyFunctionFlags(FUNC_Native)) {
-        return false;
-    }
-    std::size_t found{};
-    for (auto* member : TFieldRange<FProperty>(function, EFieldIterationFlags::IncludeDeprecated)) {
-        if (!member->HasAnyPropertyFlags(CPF_Parm)) {
-            continue;
-        }
-        if (member->GetArrayDim() != 1 || member->GetOffset_Internal() < 0 ||
-            member->GetElementSize() <= 0 ||
-            member->GetOffset_Internal() + member->GetElementSize() > function->GetParmsSize()) {
-            return false;
-        }
-        ++found;
-    }
-    return found == count;
+    return function != nullptr && function->HasAnyFunctionFlags(FUNC_Native) &&
+           modfw::has_exact_parameter_count(function, count);
 }
 
 [[noreturn]] auto signature_error(UFunction* function, const char* message) -> void {
@@ -327,7 +264,8 @@ struct Context {
     auto* input_id = CastField<FNameProperty>(property(function, STR("PropID")));
     auto* count = CastField<FIntProperty>(property(function, STR("CurrentNum")));
     auto* maximum = CastField<FIntProperty>(property(function, STR("MaxNum")));
-    if (!exact(function, 3) || !input(input_id) || !output(count) || !output(maximum)) {
+    if (!exact(function, 3) || !is_input_parameter(input_id) || !is_output_parameter(count) ||
+        !is_output_parameter(maximum)) {
         signature_error(function, "GetItemNumInfo 签名不匹配，拒绝读写数量。");
     }
     FunctionParams params{function};
@@ -359,8 +297,8 @@ struct Context {
     auto* argument = CastField<FStructProperty>(property(function, STR("InLocText")));
     auto* result =
         function == nullptr ? nullptr : CastField<FStrProperty>(function->GetReturnProperty());
-    if (!exact(function, 2) || !input(argument) || result == nullptr ||
-        !result->HasAnyPropertyFlags(CPF_ReturnParm) || result->GetArrayDim() != 1 ||
+    if (!exact(function, 2) || !is_input_parameter(argument) || result == nullptr ||
+        !modfw::is_return_parameter(result) || result->GetArrayDim() != 1 ||
         argument->GetStruct().Get() != source->GetStruct().Get() ||
         argument->GetElementSize() != source->GetElementSize() ||
         result->GetElementSize() != sizeof(FString)) {
@@ -467,23 +405,23 @@ struct Context {
 }
 
 /** Validate both native write directions before starting any write or rollback. */
-auto validate_delta(UObject* backpack, const bool increase) -> void {
+auto validate_delta(UObject* backpack, const bool increase) -> UFunction* {
     auto* function = backpack->GetFunctionByNameInChain(increase ? STR("AddPropsToBackPack")
                                                                  : STR("RemovePropsFromBackPack"));
     auto* amount = CastField<FIntProperty>(property(function, STR("Num")));
     auto* id = CastField<FNameProperty>(property(function, STR("ItemId")));
     auto* notify = CastField<FBoolProperty>(
         property(function, increase ? STR("bPushWidget") : STR("bSendBroadcast")));
-    if (!exact(function, 3) || !input(amount) || !input(id) || !input(notify)) {
+    if (!exact(function, 3) || !is_input_parameter(amount) || !is_input_parameter(id) ||
+        !is_input_parameter(notify)) {
         signature_error(function, "原生物品增减函数签名不匹配。");
     }
+    return function;
 }
 
 auto native_delta(UObject* backpack, const FName id, const std::int32_t delta) -> void {
     const bool increase = delta > 0;
-    validate_delta(backpack, increase);
-    auto* function = backpack->GetFunctionByNameInChain(increase ? STR("AddPropsToBackPack")
-                                                                 : STR("RemovePropsFromBackPack"));
+    auto* function = validate_delta(backpack, increase);
     FunctionParams params{function};
     CastField<FIntProperty>(property(function, STR("Num")))
         ->SetPropertyValueInContainer(params.data(), increase ? delta : -delta);
@@ -562,7 +500,7 @@ auto validate_table(const CatalogSource& source, bool read_names) -> std::vector
     if (!exact(function, 2) || !function->HasAnyFunctionFlags(FUNC_Static) ||
         function->GetPathName() !=
             std::wstring(L"/Script/Engine.DataTableFunctionLibrary:") + method ||
-        !input(target) || target->HasAnyPropertyFlags(CPF_TObjectPtr) ||
+        !is_input_parameter(target) || target->HasAnyPropertyFlags(CPF_TObjectPtr) ||
         target->GetElementSize() != sizeof(UObject*) || !target->GetPropertyClass().Get() ||
         target->GetPropertyClass().Get()->GetPathName() != L"/Script/Engine.DataTable") {
         throw std::runtime_error("Unsupported DataTableFunctionLibrary signature");
@@ -572,7 +510,7 @@ auto validate_table(const CatalogSource& source, bool read_names) -> std::vector
     if (read_names) {
         auto* array = CastField<FArrayProperty>(property(function, L"OutRowNames"));
         auto* name = array ? CastField<FNameProperty>(array->GetInner()) : nullptr;
-        if (!output(array) || array->GetArrayFlags() != EArrayPropertyFlags::None ||
+        if (!is_output_parameter(array) || array->GetArrayFlags() != EArrayPropertyFlags::None ||
             array->GetElementSize() != sizeof(FScriptArray) || !name || name->GetArrayDim() != 1 ||
             name->GetElementSize() != sizeof(FName)) {
             throw std::runtime_error("Unsupported native table names");
@@ -893,8 +831,8 @@ auto prepare_or_request_save(const Context& ctx, const std::wstring& selected_sl
         !result_type->GetNameByValue(1).ToString().ends_with(L"::Suspended") ||
         !result_type->GetNameByValue(2).ToString().ends_with(L"::RejectedShutdown") ||
         function->GetPathName() != L"/Script/ProjectPBZ.PBZSaveLoadSubsystem:TrySave" ||
-        function->HasAnyFunctionFlags(FUNC_Static | FUNC_Delegate) || !input(param) ||
-        !input(reason) || !input(callback) ||
+        function->HasAnyFunctionFlags(FUNC_Static | FUNC_Delegate) || !is_input_parameter(param) ||
+        !is_input_parameter(reason) || !is_input_parameter(callback) ||
         callback->GetElementSize() != sizeof(FScriptDelegate) || !schema ||
         schema->GetPathName() != L"/Script/ProjectPBZ.SaveGameParam" ||
         param->GetElementSize() != schema->GetPropertiesSize()) {
@@ -1139,8 +1077,9 @@ auto catalog_ownership(const Context& ctx, const CatalogItem& item) -> Ownership
         auto* result = CastField<FBoolProperty>(property(function, L"ReturnValue"));
         if (!exact(function, 3) ||
             function->GetPathName() != L"/Script/ProjectPBZ.PBZBackPackSubsystem:HasWeapon" ||
-            !input(argument) || argument->GetElementSize() != sizeof(FName) || !input(normal) ||
-            !result || !result->HasAllPropertyFlags(CPF_Parm | CPF_ReturnParm)) {
+            !is_input_parameter(argument) || argument->GetElementSize() != sizeof(FName) ||
+            !is_input_parameter(normal) || !result ||
+            !result->HasAllPropertyFlags(CPF_Parm | CPF_ReturnParm)) {
             return Ownership::unknown;
         }
         FunctionParams params{function};
@@ -1183,7 +1122,7 @@ auto acquire_equipment(UObject* backpack, Category category, FName id, bool& iss
                    : medicine ? 3
                               : 2) ||
         fn->GetPathName() != std::wstring{L"/Script/ProjectPBZ.PBZBackPackSubsystem:"} + name ||
-        fn->HasAnyFunctionFlags(FUNC_Static | FUNC_Delegate) || !input(argument) ||
+        fn->HasAnyFunctionFlags(FUNC_Static | FUNC_Delegate) || !is_input_parameter(argument) ||
         argument->GetElementSize() != sizeof(FName)) {
         signature_error(fn, "装备或药品的获得接口不兼容。");
     }
@@ -1191,7 +1130,7 @@ auto acquire_equipment(UObject* backpack, Category category, FName id, bool& iss
     argument->SetPropertyValueInContainer(args.data(), id);
     const auto flag = [&](const wchar_t* field_name, bool value) {
         auto* field = CastField<FBoolProperty>(property(fn, field_name));
-        if (!input(field) || field->GetElementSize() != 1) {
+        if (!is_input_parameter(field) || field->GetElementSize() != 1) {
             signature_error(fn, "装备或药品的获得参数不兼容。");
         }
         field->SetPropertyValueInContainer(args.data(), value);
@@ -1224,7 +1163,7 @@ std::wstring registry_receiver() {
     auto* fn = cdo->GetFunctionByNameInChain(L"GetAssetRegistry");
     auto* result = CastField<FInterfaceProperty>(property(fn, L"ReturnValue"));
     if (!exact(fn, 1) || !fn->HasAnyFunctionFlags(FUNC_Static) || !result ||
-        !result->HasAnyPropertyFlags(CPF_ReturnParm) ||
+        !modfw::is_return_parameter(result) ||
         result->GetElementSize() != sizeof(FScriptInterface) ||
         !result->GetInterfaceClass().Get() ||
         result->GetInterfaceClass().Get()->GetPathName() !=
@@ -1258,7 +1197,7 @@ UFunction* registry_function(UObject* receiver, const wchar_t* name) {
 bool registry_loading(UObject* receiver) {
     auto* fn = registry_function(receiver, L"IsLoadingAssets");
     auto* result = CastField<FBoolProperty>(property(fn, L"ReturnValue"));
-    if (!exact(fn, 1) || !result || !result->HasAnyPropertyFlags(CPF_ReturnParm)) {
+    if (!exact(fn, 1) || !result || !modfw::is_return_parameter(result)) {
         throw std::runtime_error("IsLoadingAssets unsupported signature");
     }
     FunctionParams params{fn};
@@ -1269,8 +1208,9 @@ bool registry_loading(UObject* receiver) {
 std::size_t registry_table_count(UObject* receiver) {
     auto* fn = registry_function(receiver, L"GetAssetsByClass");
     auto* list = CastField<FArrayProperty>(property(fn, L"OutAssetData"));
-    if (!output(list) || list->GetArrayFlags() != EArrayPropertyFlags::None || !list->GetInner() ||
-        list->GetInner()->GetArrayDim() != 1 || list->GetElementSize() != sizeof(FScriptArray)) {
+    if (!is_output_parameter(list) || list->GetArrayFlags() != EArrayPropertyFlags::None ||
+        !list->GetInner() || list->GetInner()->GetArrayDim() != 1 ||
+        list->GetElementSize() != sizeof(FScriptArray)) {
         throw std::runtime_error("Registry output array unsupported");
     }
     auto* element = CastField<FStructProperty>(list->GetInner());
@@ -1284,7 +1224,7 @@ std::size_t registry_table_count(UObject* receiver) {
     auto* input_class = CastField<FStructProperty>(property(fn, L"ClassPathName"));
     auto* recursive = CastField<FBoolProperty>(property(fn, L"bSearchSubClasses"));
     auto* result = CastField<FBoolProperty>(property(fn, L"ReturnValue"));
-    if (!exact(fn, 4) || !input(input_class) || !input(recursive) ||
+    if (!exact(fn, 4) || !is_input_parameter(input_class) || !is_input_parameter(recursive) ||
         (!result || !result->HasAllPropertyFlags(CPF_Parm | CPF_ReturnParm)) ||
         !input_class->GetStruct().Get() ||
         input_class->GetStruct().Get()->GetPathName() != L"/Script/CoreUObject.TopLevelAssetPath" ||

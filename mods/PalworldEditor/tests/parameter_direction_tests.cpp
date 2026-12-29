@@ -6,6 +6,7 @@
 
 #include <common/player_state_gate.hpp>
 #include <modfw/parameter_direction.hpp>
+#include <modfw/parameter_layout.hpp>
 namespace {
 int failures = 0;
 
@@ -74,7 +75,29 @@ void test_player_state_gate_is_fail_closed() {
     CHECK(pal_game::state_gate_allows(std::optional<bool>{false}));
 }
 
+void test_parameter_layout() {
+    using modfw::parameter_fits;
+    using modfw::parameter_units;
+    constexpr auto kUnit = static_cast<int>(sizeof(std::max_align_t));
+    CHECK(parameter_units(0, 0, 1) == 0);
+    CHECK(parameter_units(1, kUnit + 1, alignof(std::max_align_t)) == 2);
+    CHECK(parameter_units(kUnit + 1, 1, 1) == 2);
+    CHECK(!parameter_units(-1, 1, 1));
+    CHECK(!parameter_units(1, -1, 1));
+    CHECK(!parameter_units(1, 1024 * 1024 + 1, 1));
+    CHECK(!parameter_units(1, 1, 0));
+    CHECK(!parameter_units(1, 1, 3));
+    CHECK(!parameter_units(1, 1, 2 * alignof(std::max_align_t)));
+    CHECK(parameter_fits(8, 4, 4, 1));
+    CHECK(!parameter_fits(8, 4, 5, 1));
+    CHECK(!parameter_fits(8, 4, 4, 2));
+    CHECK(!parameter_fits(8, -1, 4, 1));
+    CHECK(!parameter_fits(8, 4, 0, 1));
+    CHECK(!parameter_fits(8, 4, INT32_MAX, 1));
+}
+
 int main() {
+    test_parameter_layout();
     test_all_flag_combinations();
     test_const_reference_is_input_only();
     test_plain_output_is_writable();

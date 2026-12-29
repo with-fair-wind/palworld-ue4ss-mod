@@ -1,7 +1,7 @@
 # Build output
 /build/
 
-# Cloned dependency (fetched by scripts/setup.ps1 — not vendored)
+# Legacy Palworld checkout until mod.ps1 setup -Migrate
 /RE-UE4SS/
 
 # Per-user CMake presets

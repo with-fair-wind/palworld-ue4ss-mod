@@ -23,8 +23,7 @@ function Get-GameProfile([string]$Root, [string]$Game) {
     }
     if ($config.dependency -ceq 'gitlink') {
         if ($config.source -cne "game-configs/$Game/RE-UE4SS") { throw "Invalid gitlink in $path" }
-    } elseif ($config.source -cne "build/dependencies/$Game" -and
-              !($Game -ceq 'Palworld' -and $config.source -ceq 'RE-UE4SS')) {
+    } elseif ($config.source -cne "build/dependencies/$Game") {
         throw "Invalid checkout path in $path"
     }
     if ($config.delivery -eq 'existing-runtime' -and
@@ -57,7 +56,7 @@ function Get-GameProfile([string]$Root, [string]$Game) {
     return $config
 }
 
-function New-GameProfile([string]$Root, [string]$Game, [string]$Mod) {
+function New-GameProfile([string]$Root, [string]$Game, [string]$Mod, [switch]$Add) {
     Assert-FrameworkName $Game
     Assert-FrameworkName $Mod
     if ($Mod -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $Mod -in 'UE4SS','modfw','all','clean','test','install','package','deploy') {
@@ -65,28 +64,37 @@ function New-GameProfile([string]$Root, [string]$Game, [string]$Mod) {
     }
     $gameDir = Join-Path $Root "game-configs/$Game"
     $modDir = Join-Path $Root "mods/$Mod"
-    if ((Test-Path -LiteralPath $gameDir) -or (Test-Path -LiteralPath $modDir)) {
+    if ((!$Add -and (Test-Path -LiteralPath $gameDir)) -or (Test-Path -LiteralPath $modDir)) {
         throw 'Choose unused game and mod names. Existing directories are never overwritten.'
     }
-    $build = "build/$Game"
-    if ($Game -in 'dependencies','deploy-backups') { throw 'Reserved build directory.' }
-    foreach ($file in Get-ChildItem -Path (Join-Path $Root 'game-configs/*/game.json') -File) {
-        if ((Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).buildDirectory -eq $build) {
-            throw "Build directory already assigned: $build"
+    if ($Add) {
+        $profile = Get-GameProfile $Root $Game
+        if ($profile.delivery -eq 'verified-runtime') { throw 'Update the verified provider and its manifest together.' }
+        $profile.mods.Add($Mod, '0.1.0')
+    } else {
+        $build = "build/$Game"
+        if ($Game -in 'dependencies','deploy-backups') { throw 'Reserved build directory.' }
+        if (!(Test-Path -LiteralPath "$Root/game-configs")) { [IO.Directory]::CreateDirectory("$Root/game-configs") | Out-Null }
+        foreach ($file in Get-ChildItem -Path (Join-Path $Root 'game-configs/*/game.json') -File) {
+            if ((Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).buildDirectory -eq $build) {
+                throw "Build directory already assigned: $build"
+            }
         }
+        $profile = [ordered]@{schemaVersion=1; dependency='checkout'; source="build/dependencies/$Game"
+            buildDirectory=$build; mods=[ordered]@{ $Mod='0.1.0' }}
     }
-    $profile = [ordered]@{schemaVersion=1; dependency='checkout'; source="build/dependencies/$Game"
-        buildDirectory=$build; mods=[ordered]@{ $Mod='0.1.0' }}
     $template = Join-Path $Root 'mods/ExampleMod'
     $cmake = [IO.File]::ReadAllText("$template/CMakeLists.txt").Replace('ExampleMod',$Mod)
     $cpp = [IO.File]::ReadAllText("$template/src/dllmain.cpp").Replace('ExampleMod',$Mod)
-    $null = New-Item -Path $gameDir -ItemType Directory
+    if (!$Add) { $null = New-Item -Path $gameDir -ItemType Directory }
     $null = New-Item -Path $modDir -ItemType Directory
     $null = New-Item -Path "$modDir/src" -ItemType Directory
     [IO.File]::WriteAllText("$modDir/CMakeLists.txt", $cmake)
     [IO.File]::WriteAllText("$modDir/src/dllmain.cpp", $cpp)
     $json = ($profile | ConvertTo-Json -Depth 4).Replace([Environment]::NewLine, [string][char]10)
-    [IO.File]::WriteAllText("$gameDir/game.json", $json + [char]10)
+    $temp = Join-Path $gameDir ([IO.Path]::GetRandomFileName())
+    [IO.File]::WriteAllText($temp, $json + [char]10)
+    [IO.File]::Move($temp, "$gameDir/game.json", $Add.IsPresent)
     Write-Host "Created $Game / $Mod. Run pwsh ./mod.ps1 setup -Game $Game"
 }
 

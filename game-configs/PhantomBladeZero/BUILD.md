@@ -27,6 +27,6 @@ cmake --build --preset pbz --target package-runtime
 
 ## 部署与恢复
 
-退出游戏后，在 `game-configs/PhantomBladeZero/scripts/` 使用 `install-runtime.ps1 -InstallDirectory <游戏根>` 初装。日常更新使用同目录的 `deploy.ps1`，或配置 `PBZ_INSTALL_DIR` 后显式构建 `deploy-pbz`。恢复使用 `deploy.ps1 -Restore <receipt.json>`。游戏根须包含 `platform/steam/PBZ.exe`，并与仓库备份目录同卷。
+退出游戏后，在仓库根使用 `pwsh mod.ps1 install -Game PhantomBladeZero -InstallDirectory <游戏根>` 初装。日常更新使用 `pwsh mod.ps1 deploy -Game PhantomBladeZero -InstallDirectory <游戏根>`，或配置 `PBZ_INSTALL_DIR` 后显式构建 `deploy-pbz`。恢复使用 `pwsh mod.ps1 restore -Game PhantomBladeZero -Receipt <receipt.json>`。游戏根须包含 `platform/steam/PBZ.exe`，并与仓库备份目录同卷。
 
 完整构建完成后，用 `pwsh tests/pbz/deploy_tests.ps1 -EvidenceDirectory <已存在的目录>` 运行隔离部署测试。测试会暂时改动并恢复受测文件，应与编辑和构建错开。

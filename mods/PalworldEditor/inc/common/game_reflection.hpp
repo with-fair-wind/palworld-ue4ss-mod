@@ -18,7 +18,7 @@
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
 #include <Unreal/UObject.hpp>
 #include <Unreal/UnrealCoreStructs.hpp>
-#include <modfw/parameter_direction.hpp>
+#include <modfw/function_params.hpp>
 
 namespace pal_game {
 /** @brief 主玩家背包数据对象的 Unreal 类名。 */
@@ -35,92 +35,11 @@ inline auto is_valid(RC::Unreal::UObject* obj) -> bool {
     return obj != nullptr && obj->GetClassPrivate() != nullptr;
 }
 
-/**
- * @brief RAII 包装 UFunction 参数缓冲区（构造时 InitializeStruct、析构时 DestroyStruct）。
- * @details function 为 null 时为空操作；data() 返回的内存仅在本对象存活期间有效。
- */
-class FunctionParams final {
-public:
-    explicit FunctionParams(RC::Unreal::UFunction* function)
-        : function_{function},
-          storage_(function == nullptr ? 0U : static_cast<std::size_t>(function->GetParmsSize())) {
-        if (function_ != nullptr) {
-            function_->InitializeStruct(storage_.data());
-        }
-    }
-
-    FunctionParams(const FunctionParams&) = delete;
-    auto operator=(const FunctionParams&) -> FunctionParams& = delete;
-    FunctionParams(FunctionParams&&) = delete;
-    auto operator=(FunctionParams&&) -> FunctionParams& = delete;
-
-    ~FunctionParams() {
-        if (function_ != nullptr) {
-            function_->DestroyStruct(storage_.data());
-        }
-    }
-
-    [[nodiscard]] auto data() noexcept -> void* {
-        return storage_.data();
-    }
-
-private:
-    RC::Unreal::UFunction* function_{};
-    std::vector<std::byte> storage_;
-};
-
-/** @brief 检查 UFunction 的全部 CPF_Parm 属性数量是否精确匹配。 */
-[[nodiscard]] inline auto has_exact_parameter_count(RC::Unreal::UFunction* function,
-                                                    const std::size_t expected) -> bool {
-    if (function == nullptr) {
-        return false;
-    }
-    std::size_t count{};
-    for (auto* property : RC::Unreal::TFieldRange<RC::Unreal::FProperty>(
-             function, RC::Unreal::EFieldIterationFlags::IncludeDeprecated)) {
-        if (property->HasAnyPropertyFlags(RC::Unreal::CPF_Parm)) {
-            ++count;
-        }
-    }
-    return count == expected;
-}
-
-/**
- * @brief 判断属性是否是输入参数。
- * @details 委托 @ref parameter_direction.hpp 的纯标志判定；`const T&` 同时带
- *          CPF_ConstParm/CPF_ReferenceParm/CPF_OutParm 时仍判为只读输入。
- */
-[[nodiscard]] inline auto is_input_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr &&
-           modfw::is_input_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                                     property->HasAnyPropertyFlags(CPF_OutParm),
-                                     property->HasAnyPropertyFlags(CPF_ConstParm),
-                                     property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
-
-/**
- * @brief 判断属性是否是非 const 非返回值输出参数。
- * @details `const T&`（同时带 CPF_ConstParm 与 CPF_OutParm）是只读输入，不得当作可写输出。
- */
-[[nodiscard]] inline auto is_output_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr &&
-           modfw::is_output_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                                      property->HasAnyPropertyFlags(CPF_OutParm),
-                                      property->HasAnyPropertyFlags(CPF_ConstParm),
-                                      property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
-
-/** @brief 判断属性是否是函数返回值。 */
-[[nodiscard]] inline auto is_return_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr &&
-           modfw::is_return_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                                      property->HasAnyPropertyFlags(CPF_OutParm),
-                                      property->HasAnyPropertyFlags(CPF_ConstParm),
-                                      property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
+using modfw::FunctionParams;
+using modfw::has_exact_parameter_count;
+using modfw::is_input_parameter;
+using modfw::is_output_parameter;
+using modfw::is_return_parameter;
 
 /**
  * @brief 校验结构体属性的身份与大小。

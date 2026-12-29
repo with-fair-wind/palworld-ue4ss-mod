@@ -30,10 +30,9 @@ foreach(i RANGE 0 ${last})
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-${mod}.json" CONTENT
         "{\"game\":\"${UE4SS_GAME}\",\"runtimeDll\":\"$<TARGET_FILE:UE4SS>\",\"modDll\":\"$<TARGET_FILE:${mod}>\"}\n")
     add_custom_target("package-${mod}"
-        COMMAND "${CMAKE_COMMAND}" "-DMOD=${mod}" "-DVERSION=${version}"
-            "-DGAME=${UE4SS_GAME}" "-DREVISION=${framework_commit}" "-DSOURCE_DIR=${framework_source}"
-            "-DDLL=$<TARGET_FILE:${mod}>" "-DOUT=${CMAKE_BINARY_DIR}/packages"
-            -P "${CMAKE_SOURCE_DIR}/cmake/PackageMod.cmake"
+        COMMAND "${FRAMEWORK_PWSH}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/package.ps1"
+            -Game "${UE4SS_GAME}" -Mod "${mod}" -Version "${version}" -Revision "${framework_commit}"
+            -Dll "$<TARGET_FILE:${mod}>" -Out "${CMAKE_BINARY_DIR}/packages"
         DEPENDS "${mod}" VERBATIM)
     add_dependencies("package-${mod}" game-check)
     add_dependencies(package-mod "package-${mod}")

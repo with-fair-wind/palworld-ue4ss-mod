@@ -6,15 +6,18 @@ Build and deliver UE4SS C++ mods. Run without arguments to list profiles.
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('list','new','setup','build','test','package','deploy','install','restore')]
+    [ValidateSet('list','new','add','setup','build','test','package','clean','deploy','install','restore')]
     [string]$Action = 'list',
     [string]$Game = 'Palworld',
     [string]$Mod,
     [string]$BuildDirectory,
     [ValidateRange(1,64)][int]$Jobs = 4,
     [switch]$Update,
+    [switch]$Migrate,
+    [string]$SeedDirectory,
     [string]$Ref,
     [switch]$Runtime,
+    [switch]$Apply,
     [string]$InstallDirectory,
     [string]$RuntimeDirectory,
     [string]$Receipt
@@ -33,16 +36,24 @@ if ($Action -eq 'list') {
 }
 
 Assert-FrameworkName $Game
+if ($Apply -and $Action -ne 'clean') { throw '-Apply requires clean.' }
 if ($Runtime -and $Action -ne 'package') { throw '-Runtime is only for package.' }
-if (($Ref -or $Update) -and $Action -ne 'setup') { throw '-Ref and -Update require setup.' }
-if ($Action -eq 'new') {
-    New-GameProfile $root $Game $Mod
+if (($Ref -or $Update -or $Migrate -or $SeedDirectory) -and $Action -ne 'setup') { throw 'Dependency options require setup.' }
+if ($Action -in 'new','add') {
+    New-GameProfile $root $Game $Mod -Add:($Action -eq 'add')
     return
 }
 $config = Get-GameProfile $root $Game
 if ($Mod -and $Mod -cnotin $config.mods.Keys) { throw "$Mod does not belong to $Game." }
+if ($Action -eq 'clean') {
+    if ($BuildDirectory) { throw 'Clean only supports the buildDirectory in game.json.' }
+    $options = @{ Game=$Game; Clean=$true; Apply=$Apply }
+    if ($Mod) { $options.Mod = $Mod }
+    & "$root/scripts/package.ps1" @options
+    return
+}
 if ($Action -eq 'setup') {
-    $options = @{ Game=$Game; Update=$Update }
+    $options = @{ Game=$Game; Update=$Update; Migrate=$Migrate; SeedDirectory=$SeedDirectory }
     if ($Ref) { $options.Ref = $Ref }
     & "$root/scripts/setup.ps1" @options
     return
@@ -78,8 +89,7 @@ if ($verified) {
         & "$provider/deploy.ps1" -Restore $Receipt
     } else {
         if (!$InstallDirectory) { throw 'Specify -InstallDirectory.' }
-        $entry = if ($Action -eq 'install') { 'install-runtime.ps1' } else { 'deploy.ps1' }
-        & "$provider/$entry" -InstallDirectory $InstallDirectory -BuildDirectory $BuildDirectory
+        & "$provider/deploy.ps1" -InitialInstall:($Action -eq 'install') -InstallDirectory $InstallDirectory -BuildDirectory $BuildDirectory
     }
 } elseif ($Action -eq 'deploy' -and $config.delivery -eq 'existing-runtime') {
     & "$root/scripts/deploy.ps1" -Game $Game -Mod $Mod -BuildDirectory $BuildDirectory -InstallDirectory $InstallDirectory -RuntimeDirectory $RuntimeDirectory

@@ -27,9 +27,10 @@ function Get-PBZBuildSources([string]$Root) {
     $sources = @(
         'CMakeLists.txt', 'CMakePresets.json', 'mods/CMakeLists.txt', '.clang-format',
         'cmake/MSVCHeaderDependencies.cmake', 'cmake/Tooling.cmake', 'cmake/Mod.cmake',
-        'cmake/CheckTests.cmake', 'cmake/RunClangFormat.cmake', 'cmake/PackageMod.cmake',
+        'cmake/CheckTests.cmake', 'cmake/RunClangFormat.cmake', 'scripts/package.ps1',
         'scripts/toolchain.ps1', 'scripts/game.ps1', 'scripts/setup.ps1', 'scripts/dependencies.ps1',
         'framework/include/modfw/pin_module.hpp', 'framework/include/modfw/parameter_direction.hpp',
+        'framework/include/modfw/parameter_layout.hpp', 'framework/include/modfw/function_params.hpp',
         'game-configs/PhantomBladeZero/game.json', 'game-configs/PhantomBladeZero/configure.cmake',
         'game-configs/PhantomBladeZero/delivery.cmake', 'game-configs/PhantomBladeZero/scripts/package.ps1',
         'game-configs/PhantomBladeZero/scripts/build.ps1', 'game-configs/PhantomBladeZero/scripts/profile.ps1',

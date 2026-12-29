@@ -28,6 +28,9 @@ pwsh mod.ps1 package -Game Example
 
 普通包位于 `<构建目录>/packages/<Mod>-v<版本>.zip`，解压到已有 UE4SS 的 `Mods/` 下。
 包内包含 `<Mod>/dlls/main.dll`、`enabled.txt` 和记录版本、UE4SS 提交及 DLL 哈希的 `build-info.json`。
+普通打包直接写入临时 ZIP，校验后替换成品，不再复制一份 DLL 到暂存目录。
+旧版暂存文件用 `pwsh mod.ps1 clean -Game Example` 预览，确认后加 `-Apply`。
+只处理配置默认目录下与当前版本 ZIP 内容一致的已知文件，跳过重解析点、未知文件和内容有差异的副本。
 PBZ 还可用 `pwsh mod.ps1 package -Game PhantomBladeZero -Runtime` 生成完整运行包。
 
 ## 新建游戏和 mod
@@ -35,15 +38,21 @@ PBZ 还可用 `pwsh mod.ps1 package -Game PhantomBladeZero -Runtime` 生成完�
 ```powershell
 pwsh mod.ps1 new -Game MyGame -Mod MyEditor
 pwsh mod.ps1 setup -Game MyGame
+git add game-configs/MyGame mods/MyEditor
+pwsh mod.ps1 test -Game MyGame
 pwsh mod.ps1 package -Game MyGame
+pwsh mod.ps1 add -Game MyGame -Mod MyTools
+git add game-configs/MyGame mods/MyTools
+pwsh mod.ps1 package -Game MyGame -Mod MyTools
 ```
 
 `new` 从 [ExampleMod](mods/ExampleMod) 生成一份游戏配置、一个 CMake 文件和一个 C++ 入口。
 只接受未使用的目录名。提交时把新增文件纳入 Git，格式工具只处理已跟踪的当前 mod 和共享头文件。
 新游戏默认只支持开发与打包，适配文件及部署参数需按游戏实际情况补齐。
 
-同一游戏增加第二个 mod 时，在 `mods/<Mod>/` 添加源码与以下 CMake 声明，
-再将名称和版本加入 `game-configs/<Game>/game.json` 的 `mods` 对象。
+`add` 自动写入现有配置的 `mods`，默认版本为 `0.1.0`。已存在的 mod 目录会被拒绝。
+PBZ 等带签发凭据的游戏需同步调整提供方的交付清单，因此不支持自动追加。
+手动接入已有源码时，在 `mods/<Mod>/` 添加以下 CMake 声明，并在 `game.json` 中登记名称和版本。
 
 ```cmake
 ue4ss_add_mod(MyEditor src/dllmain.cpp)
@@ -58,10 +67,17 @@ ue4ss_test_exports(MyEditor)
 
 ## 依赖与配置
 
+旧项目根目录有 `RE-UE4SS/` 时，先运行 `pwsh mod.ps1 setup -Game Palworld -Migrate`，
+再运行 `pwsh mod.ps1 test -Game Palworld` 重新配置。迁移不会更新版本或删除原有构建产物。
+若有本地工作、独有提交、stash 或冲突的 CMake 缓存，先保留这些内容并处理冲突。
+
 - `schemaVersion` 固定为 1。`buildDirectory` 是独用的 `build/<目录>`，`mods` 是非空的名称到版本映射。
-- `dependency: checkout` 的默认检出位置是 `build/dependencies/<Game>`，Palworld 沿用 `RE-UE4SS`。
+- `dependency: checkout` 的统一检出位置是 `build/dependencies/<Game>`。
   可用 `commit` 固定 40 位提交。未固定时首次获取 main，后续只在显式 `setup -Update` 时更新。
   未固定的检出可以在首次获取或更新时用 `-Ref` 指定分支、标签或提交。
+  首次获取 main 会核对远端版本。指定完整提交时，可直接复用同版本的完整本地检出及其递归子模块。
+  其他工作区可用 `-SeedDirectory <已有检出> -Ref <40位提交>`，每个游戏独立维护源码和版本。
+  CMake 的第三方依赖与 Rust 包仍可能需要联网。
 - `dependency: gitlink` 从 `game-configs/<Game>/RE-UE4SS` 初始化父仓库指定的提交及递归子模块，
   禁止单独更新。PBZ 还会核对 [适配清单](game-configs/PhantomBladeZero/manifest.json)。
 - 游戏或依赖版本发生变化后，保留旧产物并传 `-BuildDirectory build/<新目录>`。后续测试、打包和部署沿用同一目录。

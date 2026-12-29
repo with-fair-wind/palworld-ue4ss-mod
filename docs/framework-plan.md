@@ -1,9 +1,7 @@
 # 框架优化计划与验收
 
-目标是让一个新游戏只需自己的配置、源码和必要的运行时适配。普通开发流程不接触游戏安装。
-
-目前已经可以跨游戏新建、编译、测试和打包 C++ mod。公共 C++ 层只提供反射参数方向判定和
-Windows DLL 固定。游戏线程调度、反射缓冲区、卸载与恢复仍在各 mod 内实现。
+从 [mod.ps1](../mod.ps1) 可以新建游戏、追加 mod、选择 UE4SS 版本、编译、测试和打包。
+普通开发流程只写入开发目录。部署、适配与恢复由具体游戏决定。
 
 ## 第一批已完成的工程能力
 
@@ -17,60 +15,73 @@ Windows DLL 固定。游戏线程调度、反射缓冲区、卸载与恢复仍�
 | 6 | 隔离游戏业务与恢复策略 | Palworld 保留双 DLL 部署，PBZ 使用隔离目录模拟安装、失败与恢复 |
 | 7 | 验证新游戏接入 | 在隔离目录生成 Demo，并用 Example 的真实 DLL 检查两个 UE4SS 导出 |
 
-## 现有 UE4SS 目录为什么不能直接删除
+## 第二批　独立依赖与对象复用
 
-| 使用方 | 源码检出 | 版本来源 | 独立构建目录 |
+| 游戏 | 源码检出 | 本轮验证提交 | 构建目录 |
 | --- | --- | --- | --- |
-| [Palworld](../game-configs/Palworld/game.json) | `RE-UE4SS/` | 旧工程首次检出，后续显式更新 | `build/msvc/` |
-| [PhantomBladeZero](../game-configs/PhantomBladeZero/game.json) | `game-configs/PhantomBladeZero/RE-UE4SS/` | 父仓库 gitlink 和 [适配清单](../game-configs/PhantomBladeZero/manifest.json) | `build/pbz/` |
-| [Example](../game-configs/Example/game.json) | `build/dependencies/Example/` | 示例独立检出，后续显式更新 | `build/example/` |
+| [Palworld](../game-configs/Palworld/game.json) | `build/dependencies/Palworld/` | `ed993e5f` | `build/msvc/` |
+| [Example](../game-configs/Example/game.json) | `build/dependencies/Example/` | `ed993e5f` | `build/example/` |
+| [PhantomBladeZero](../game-configs/PhantomBladeZero/game.json) | `game-configs/PhantomBladeZero/RE-UE4SS/` | `1ceefac8` | `build/pbz/` |
 
-主仓库只跟踪 PBZ 的子模块指针。首次验证时 Palworld 和 Example 都在 `ed993e5f`，
-PBZ 在 `1ceefac8`，两种版本的 Unreal 子模块也不同。表中两个普通检出可独立升级，
-实际版本以各自的 `git rev-parse HEAD` 为准。当前 [配置校验](../scripts/game.ps1)
-拒绝共用源码路径，CMake 缓存记录实际路径。删除任一检出都会中断对应游戏的后续构建。
+前两行的提交仅记录本轮验证。普通检出可独立升级。PBZ 受父仓库 gitlink 和
+[适配清单](../game-configs/PhantomBladeZero/manifest.json) 双重约束，保留独立的递归校验。
 
-## 后续批次与完成条件
+- 旧版根目录检出使用 `pwsh mod.ps1 setup -Game Palworld -Migrate` 一次性迁移。检查工作区、
+  子模块、本地历史、关联工作树以及 `build/*/CMakeCache.txt`，同卷改名后重新校验，失败时移回。
+  本轮迁移后，原 `build/msvc` 已重新配置并通过编译和测试。
+- 初始化可使用相同提交的本地 Git 对象，子模块也独立克隆。未共享可写工作目录。
+  隔离项目中，Demo 复用了已有检出，第二份 Example 自动复用 Demo。将该 Example 单独切换至
+  `be802251`，其余四个检出的提交、五个 ZIP 和 PBZ 构建凭据保持不变。
+  暂时移开 Demo 后，Example 与两个子模块均通过 `git fsck --full`。
+- 复用范围限于 UE4SS 及其子模块。CMake 和 Rust 依赖仍各自管理。
 
-### 第二批　统一依赖位置，优先消除重复下载
+## 第三批　打包与清理
 
-- 先让独立检出共用本地 Git 对象缓存，保留各游戏的工作目录和独立构建目录。
-  缓存只负责传输，已初始化的检出不能依赖缓存存活。保留 PBZ 的 gitlink、适配哈希和递归校验。
-- 新检出统一放在依赖目录。旧版 Palworld 根目录检出采用显式迁移，先检查未提交文件、
-  本地独有提交、子模块和引用它的构建目录。在新目录验证通过前保留旧检出和产物。
-- 只有证明第三方构建不会写入源码树，且通过并发构建验证后，才允许按仓库和完整提交共享只读源码。
-  任一条件不满足就继续隔离工作目录。
-- **验收**：同版本第二次初始化可复用本地对象。只升级 Example 后，Palworld 与 PBZ 的提交、
-  已有 ZIP 和部署凭据保持不变。删除缓存后已初始化工程仍能离线读取完整 Git 历史。
+- 普通 ZIP 从 DLL 直接写入临时文件，校验后替换成品。`clean` 预览旧版暂存文件，
+  `clean -Apply` 只删除默认构建目录中与对应 ZIP 一致的已知文件，不清空目录。
+  离线测试覆盖内容不同、未知文件、重复清理与自定义路径拒绝。
+- PBZ 初装与更新共用一个交付脚本。`install` 明确选择完整安装，`deploy` 仅更新两个 DLL。
+  失败直接传回公共入口。完整运行包保留独立的来源、头文件、产物和恢复凭据检查。
+- 已验证三个默认配置的普通包、PBZ 完整运行包及 31 个隔离交付与恢复场景。
 
-### 第三批　精简日常脚本和清理流程
+## 第四批　反射原语与运行时验收
 
-- 保持 `mod.ps1` 为公共入口。先核对兼容脚本的 CMake、IDE、测试和文档调用者，
-  迁完调用方再删重复入口。把通用构建步骤与 PBZ 的签发和恢复检查分开。
-- 打包成功后只清理本次生成且与 ZIP 内容相同的暂存文件。手动清理先列出将删除的文件，
-  跳过未知文件、重解析点、源码、构建产物、历史包、校验凭据和部署备份。
-- **验收**：重复清理无额外删除。测试失败不更新 ZIP。默认 Palworld 命令和 PBZ 隔离恢复场景全部通过。
+两版 UE4SS 的 `InitializeStruct` 与 `DestroyStruct` 都转发至引擎虚函数。
+[公共参数管理](../framework/include/modfw/function_params.hpp) 统一检查数量、方向、静态维度和字段边界，
+按参数区与属性区的较大值分配对齐存储，限制为 1 MiB。纯值测试覆盖标志组合、越界、负值、
+异常对齐和空参数。PBZ 另行要求原生函数并排除不可用对象。对象路径、字段类型及状态恢复仍由游戏负责。
 
-### 第四批　验证并复用 C++ 基础能力
+Palworld 在注销前清除回调 ID 并记录失败，PBZ 在成功后清除 ID，失败时保留实例。
+两种所有权策略保持独立。当前仅完成两版编译和离线测试。下表的运行时项目均需实测。
 
-- 先对照两个 UE4SS 版本，验证参数空间、对齐、对象有效性、异常边界和析构行为。
-  只提取语义一致的签名校验与参数管理操作。游戏对象路径和业务写入事务由各 mod 负责。
-- 分别验证回调注销失败、切图和热卸载。只共享两端都能遵守的生命周期操作，
-  保留不同的所有权、重试和恢复策略。
-- **验收**：两个真实 mod 使用同一组已验证原语，减少重复实现。缺失或不兼容的签名不得调用，
-  空闲帧不增加反射轮询。两款游戏分别记录实际加载、切图和卸载结果。
+| 游戏 | 加载与反射 | 切图与退出 | 注销失败与热卸载 |
+| --- | --- | --- | --- |
+| [Palworld](../mods/PalworldEditor/AGENTS.md) | 核对背包、技能、返回对象和动态数组，不兼容签名拒绝调用 | 检查重入世界后的请求与待恢复状态 | 核对失败日志、回调停用、重试上限与销毁条件 |
+| [PBZ](../mods/PBZEditor/AGENTS.md) | 核对物品数量、原生增减与重读，确认日志无参数析构错误 | 切图后旧快照失效，恢复记录不丢失 | 核对失败时保留实例、回调失活及不重复注册 |
 
-### 第五批　用全新项目做端到端验收
+## 第五批　空工程验收
 
-- 从空工作区运行 `new → setup → test → package`，直接编译生成的项目，再向同一游戏加入第二个 mod。
-  验证单独打包、全量打包、错误版本、失败测试和跨游戏隔离。
-- **验收**：无需改根 CMake、公共脚本或其他游戏配置。两个 DLL 均导出 UE4SS 入口，
-  包内版本和哈希正确。工程验收与真实游戏适配验收分别记录。
+在独立的 Git 工作区中只放入框架文件和 ExampleMod 模板，初始没有 `game-configs`。
+按 [快速开始](../README.md) 执行以下流程，未修改根 CMake 或其他游戏配置来注册 Demo。
 
-## 长期边界
+```powershell
+pwsh mod.ps1 new -Game Demo -Mod DemoOne
+pwsh mod.ps1 setup -Game Demo -Ref ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80
+git add game-configs/Demo mods/DemoOne
+pwsh mod.ps1 test -Game Demo
+pwsh mod.ps1 package -Game Demo
+pwsh mod.ps1 add -Game Demo -Mod DemoTwo
+git add game-configs/Demo mods/DemoTwo
+pwsh mod.ps1 package -Game Demo -Mod DemoTwo
+pwsh mod.ps1 package -Game Demo
+```
 
-- `scripts/` 负责公共命令和工具链。`game-configs/` 保留各游戏适配文件、特殊交付流程和专用工具。
-- `framework/include/modfw/` 只接受已有多个调用方、行为一致的基础操作。
-  反射缓冲区的分配大小、对齐以及异常处理需要先核对不同 UE4SS 版本，暂时保留独立实现。
-- 平台测试通过后，按 [Palworld 清单](../mods/PalworldEditor/AGENTS.md) 与
-  [PBZ 约定](../mods/PBZEditor/AGENTS.md) 做游戏内验证。测试报告应区分编译、离线行为和真实游戏运行。
+本轮首次初始化还通过 `-SeedDirectory` 指定已有 Example 检出。DemoOne 和 DemoTwo 都从源码编译，
+均通过 `start_mod` 和 `uninstall_mod` 导出检查。单独打包 DemoTwo 没有重写 DemoOne。
+临时写入错误版本、注入失败的 CTest 后，命令均返回失败，两个成品的 SHA-256 和修改时间保持原值。
+还原测试后全量打包通过，两个 ZIP 的版本、提交与 DLL 哈希和实际构建一致。
+
+## 下一步
+
+优先完成上表的游戏内验证，分别记录游戏版本、UE4SS 提交、日志和复现步骤。
+之后再根据两款游戏的实际共同需求决定是否继续提取能力。维持游戏线程边界，不在空闲帧增加反射轮询。

@@ -291,12 +291,12 @@ try {
         } finally { Remove-FixtureFile $runtime $path }
     }
     Case 'CLI real version check and missing receipt exit nonzero' {
-        foreach ($script in @('deploy.ps1', 'install-runtime.ps1')) {
-            & pwsh -NoProfile -File (Join-Path $root "game-configs/PhantomBladeZero/scripts/$script") -InstallDirectory $game *> (Join-Path $EvidenceDirectory "task-5-cli-$script.log")
+        foreach ($script in @('deploy', 'install')) {
+            & pwsh -NoProfile -File (Join-Path $root 'mod.ps1') $script -Game PhantomBladeZero -InstallDirectory $game *> (Join-Path $EvidenceDirectory "task-5-cli-$script.log")
             Check ($LASTEXITCODE -ne 0) 'CLI accepted fake executable'
             Check ((Get-Content (Join-Path $EvidenceDirectory "task-5-cli-$script.log") -Raw) -match 'Unsupported PBZ') 'CLI did not reach real version check'
         }
-        & pwsh -NoProfile -File (Join-Path $root 'game-configs/PhantomBladeZero/scripts/deploy.ps1') -Restore (Join-Path $fixture 'receipt.json') *> (Join-Path $EvidenceDirectory 'task-5-cli-restore.log')
+        & pwsh -NoProfile -File (Join-Path $root 'mod.ps1') restore -Game PhantomBladeZero -Receipt (Join-Path $fixture 'receipt.json') *> (Join-Path $EvidenceDirectory 'task-5-cli-restore.log')
         Check ($LASTEXITCODE -ne 0) 'CLI accepted outside receipt'
     }
     foreach ($boundary in @('process', 'lock')) {

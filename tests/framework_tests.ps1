@@ -16,10 +16,13 @@ function Test-CheckTarget([string]$Expected, [string]$Definition, [bool]$Success
 
 $ctest = (Get-Command ctest -CommandType Application | Select-Object -First 1).Source
 $fixture = Join-Path $root ('build/framework-test-' + [guid]::NewGuid().ToString('N'))
-$dirs = @('runtime/Mods/DemoMod/dlls','runtime/Mods/DemoMod','runtime/Mods','runtime','scripts','bin',
+$stage = 'build/Demo/packages/stage/DemoMod/DemoMod'
+$dirs = @("$stage/dlls",$stage,'build/Demo/packages/stage/DemoMod','build/Demo/packages/stage',
+    'build/Demo/packages','build/Demo','build','mods/DemoTwo/src','mods/DemoTwo','runtime/Mods/DemoMod/dlls','runtime/Mods/DemoMod','runtime/Mods','runtime','scripts','bin',
     'game-configs/Demo','game-configs','mods/DemoMod/src','mods/DemoMod',
     'mods/ExampleMod/src','mods/ExampleMod','mods','Testing/Temporary/LastTestRun','Testing/Temporary','Testing')
-$files = @('mod.ps1','scripts/game.ps1','scripts/deploy.ps1','bin/deployment-DemoMod.json',
+$files = @("$stage/dlls/main.dll","$stage/enabled.txt","$stage/other","$stage/build-info.json",
+    'build/Demo/packages/DemoMod-v0.1.0.zip','mods/DemoTwo/CMakeLists.txt','mods/DemoTwo/src/dllmain.cpp','mod.ps1','scripts/game.ps1','scripts/deploy.ps1','scripts/package.ps1','bin/deployment-DemoMod.json',
     'bin/UE4SS.dll','bin/DemoMod.dll','runtime/UE4SS.dll','runtime/Mods/DemoMod/dlls/main.dll','runtime/UE4SS-settings.ini',
     'game-configs/Demo/game.json','mods/DemoMod/CMakeLists.txt','mods/DemoMod/src/dllmain.cpp',
     'mods/ExampleMod/CMakeLists.txt','mods/ExampleMod/src/dllmain.cpp','modfw-tests.txt','CTestTestfile.cmake',
@@ -30,12 +33,12 @@ if ((Test-Path "$root/build") -and ((Get-Item "$root/build" -Force).Attributes -
 }
 $null = New-Item -ItemType Directory -Path $fixture
 try {
-    $null = New-Item -ItemType Directory -Path "$fixture/game-configs","$fixture/mods/ExampleMod/src" -Force
+    $null = New-Item -ItemType Directory -Path "$fixture/mods/ExampleMod/src" -Force
     foreach ($file in 'CMakeLists.txt','src/dllmain.cpp') {
         Copy-Item -LiteralPath "$root/mods/ExampleMod/$file" -Destination "$fixture/mods/ExampleMod/$file"
     }
     $null = New-Item -ItemType Directory -Path "$fixture/scripts","$fixture/bin","$fixture/runtime"
-    foreach ($file in 'mod.ps1','scripts/game.ps1','scripts/deploy.ps1') {
+    foreach ($file in 'mod.ps1','scripts/game.ps1','scripts/deploy.ps1','scripts/package.ps1') {
         Copy-Item -LiteralPath "$root/$file" -Destination "$fixture/$file"
     }
     & "$fixture/mod.ps1" new -Game Demo -Mod DemoMod
@@ -83,6 +86,27 @@ try {
         [IO.File]::ReadAllText("$fixture/runtime/Mods/DemoMod/dlls/main.dll") -ne 'new-mod' -or
         [IO.File]::ReadAllText("$fixture/runtime/UE4SS-settings.ini") -ne 'user') { throw 'Incorrect deployment' }
     Assert-Failure { & "$fixture/mod.ps1" package -Game Demo -Runtime } 'Runtime packages require'
+    & "$fixture/mod.ps1" add -Game Demo -Mod DemoTwo
+    $both = Get-GameProfile $fixture Demo
+    if ($both.mods.Count -ne 2 -or $both.mods.DemoTwo -ne '0.1.0' -or
+        $both.mods.DemoMod -ne '0.1.0' -or $both.source -ne $profile.source) { throw 'Add lost profile data' }
+    Assert-Failure { & "$fixture/mod.ps1" add -Game Demo -Mod DemoTwo } 'never overwritten'
+    Assert-Failure { & "$fixture/mod.ps1" clean -Game Demo -BuildDirectory $fixture } 'only supports'
+    Assert-Failure { & "$fixture/mod.ps1" setup -Game Demo -Apply } '-Apply requires clean'
+    $null = New-Item -ItemType Directory "$fixture/$stage/dlls" -Force
+    [IO.File]::WriteAllText("$fixture/$stage/dlls/main.dll",'sample')
+    [IO.File]::WriteAllText("$fixture/$stage/enabled.txt",'')
+    [IO.File]::WriteAllText("$fixture/$stage/build-info.json",'{}')
+    $archive = "$fixture/build/Demo/packages/DemoMod-v0.1.0.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory("$fixture/$stage",$archive,'Optimal',$true)
+    [IO.File]::WriteAllText("$fixture/$stage/other",'unknown')
+    [IO.File]::WriteAllText("$fixture/$stage/build-info.json",'changed')
+    $preview = @(& "$fixture/mod.ps1" clean -Game Demo)
+    if ($preview.Count -ne 2 -or !(Test-Path "$fixture/$stage/enabled.txt")) { throw 'Unsafe clean preview' }
+    $removed = @(& "$fixture/mod.ps1" clean -Game Demo -Apply)
+    if ($removed.Count -ne 2 -or (Test-Path "$fixture/$stage/enabled.txt") -or
+        !(Test-Path "$fixture/$stage/other") -or !(Test-Path "$fixture/$stage/build-info.json") -or
+        !(Test-Path $archive) -or @(& "$fixture/mod.ps1" clean -Game Demo -Apply).Count) { throw 'Unsafe clean' }
     $pass = 'add_test(good "cmake" "-E" "true")' + [char]10 + 'set_tests_properties(good PROPERTIES LABELS modfw)'
     Test-CheckTarget 'good' $pass $true
     Test-CheckTarget '' '' $false
@@ -90,7 +114,7 @@ try {
     Test-CheckTarget 'good;missing' $pass $false
     Test-CheckTarget 'good' ($pass.Replace('true','false')) $false
     Test-CheckTarget 'good' ($pass.Replace('LABELS','DISABLED TRUE LABELS')) $false
-    Write-Host 'PASS scaffolding, profile validation, isolated deployment, missing/disabled/failing tests and success path'
+    Write-Host 'PASS new/add, safe package cleanup, profile validation, isolated deployment, missing/disabled/failing tests and success path'
 } finally {
     foreach ($file in $files) {
         $path = Join-Path $fixture $file

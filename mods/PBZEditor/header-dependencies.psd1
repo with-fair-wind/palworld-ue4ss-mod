@@ -6,6 +6,8 @@
     )
     'mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/items/item_runtime.cpp.obj' = @(
         'framework/include/modfw/parameter_direction.hpp'
+        'framework/include/modfw/parameter_layout.hpp'
+        'framework/include/modfw/function_params.hpp'
         'mods/PBZEditor/inc/items/item_editor.hpp'
         'mods/PBZEditor/src/items/item_runtime.hpp'
     )
