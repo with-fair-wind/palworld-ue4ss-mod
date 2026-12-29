@@ -139,3 +139,7 @@ VS x64 开发者命令行运行 `code .`，使 VS Code 的构建任务继承 MSV
 - [PalSchema](https://github.com/Okaetsu/PalSchema) · [PalworldSaveTools](https://github.com/deafdudecomputers/PalworldSaveTools)
 - [UE4SS C++ 模板](https://github.com/UE4SS-RE/UE4SSCPPTemplate)
 - [Palworld SDK 依赖登记与更新核查流程](../../docs/sdk-dependency-registry.md)
+- [帕鲁个体字段的反射访问审计](../../docs/pal-individual-field-audit.md)
+
+开发契约与游戏内验证以 [PalworldEditor 开发说明](../../mods/PalworldEditor/AGENTS.md) 为准。
+已归档的历史设计和实施记录可用 `git log -- docs/superpowers/` 查询。
