@@ -1,17 +1,17 @@
 {
-  "schemaVersion": 1,
-  "source": "build/dependencies/Palworld",
-  "buildDirectory": "build/msvc",
+  "schemaVersion": 2,
+  "ue4ss": {
+    "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80"
+  },
   "mods": {
     "PalworldEditor": "1.7.0"
   },
-  "delivery": "existing-runtime",
-  "binaryDirectory": "Pal/Binaries/Win64",
-  "processes": [
-    "Palworld*",
-    "PalServer*"
-  ],
-  "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80",
-  "environment": "PALWORLD",
-  "deployAlias": "deploy-ue4ss"
+  "runtime": {
+    "binaryDirectory": "Pal/Binaries/Win64",
+    "processes": [
+      "Palworld*",
+      "PalServer*"
+    ],
+    "initialInstall": false
+  }
 }

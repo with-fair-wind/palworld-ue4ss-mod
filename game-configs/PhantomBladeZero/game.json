@@ -1,13 +1,21 @@
 {
-  "schemaVersion": 1,
-  "source": "build/dependencies/PhantomBladeZero",
-  "buildDirectory": "build/pbz",
+  "schemaVersion": 2,
+  "ue4ss": {
+    "commit": "1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd"
+  },
   "mods": {
     "PBZEditor": "0.2.0"
   },
-  "delivery": "verified-runtime",
-  "commit": "1ceefac8b8c286f0fb3eb62b4aae075ff81df0bd",
-  "environment": "PBZ",
-  "deployAlias": "deploy-pbz",
-  "runtimeName": "PBZEditor"
+  "runtime": {
+    "binaryDirectory": "platform/steam",
+    "executable": "PBZ.exe",
+    "processes": [
+      "PBZ"
+    ],
+    "initialInstall": true,
+    "packageName": "PBZEditor",
+    "receiptId": "PBZ",
+    "manifest": "manifest.json",
+    "manifestSha256": "271ef0128e70ae2814c168466302ae463d65d4b080dda60a989e5f78add01823"
+  }
 }
