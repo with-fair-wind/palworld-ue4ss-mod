@@ -25,7 +25,7 @@ release）。F10 游戏控制台不可用，所有交互都通过 UE4SS GUI 中�
   工作负载——提供 MSVC（`cl.exe`）和 Ninja。C++23 通过 `/std:c++latest` 启用，因此需要较新的
   VS 2022；
 - **CMake ≥ 3.26**，在 PATH 中；
-- **Git**，在 PATH 中（供 `mod.ps1 setup` 使用）；
+- **Git**，在 PATH 中；
 - **Rust stable（`cargo` / `rustc`）**。虽然 preset 关闭 `UE4SS_VERSION_CHECK` 且不构建独立 UVTD
   程序，当前 RE-UE4SS 的 `UE4SS` target 仍会构建 Rust 实现的 PatternSleuth 依赖。
 
@@ -34,29 +34,17 @@ VS Developer PowerShell——以保证 `cl.exe` 和 `ninja` 在 PATH 中。
 
 ### 常用命令
 
-需要 PowerShell 7。推荐通过脚本加载 VS x64 环境；直接执行 CMake 时仍需自行准备开发者环境。
-
-```powershell
-pwsh mod.ps1 setup                        # 首次获取 UE4SS 和递归子模块
-pwsh mod.ps1 setup -Update                # 显式同步到 game.json 锁定的提交
-pwsh mod.ps1 test                  # MSVC，build/msvc；构建两个 DLL 并运行测试
-# 完全退出游戏后复制两个 DLL
-pwsh mod.ps1 deploy -InstallDirectory 'F:/Games/Palworld'
-```
-
-已有可用 UE4SS 安装时，只替换 UE4SS.dll 与 PalworldEditor main.dll，不更新代理、布局/签名、
-配置或其他 mod。首次安装运行时和游戏适配由兼容发行包或创意工坊完成。自定义加载路径必须通过
--RuntimeDirectory 指定实际工作目录，详见 [README 更新与部署参数](../../game-configs/Palworld/README.md#更新与部署参数)。
-升级后使用新的 -BuildDirectory，并在部署时传入相同目录。子模块跟随父提交，禁止独立 --remote 更新。
-普通配置/构建/部署不更新 UE4SS；不要删除旧构建产物。deploy-ue4ss 是 deploy 的兼容别名。
-游戏运行时 DLL 被固定到进程退出，必须完全退出游戏后部署。
+在 MSVC x64 开发者环境中执行 `cmake --workflow --preset palworld-check`。
+首次配置检出锁定依赖，更新提交需保留旧产物并用 `-B build/msvc-next -DMODFW_UPDATE=ON`。
+完全退出游戏和服务器后才能显式部署。兼容运行时和适配由发行包或创意工坊提供。
+详见 [更新与部署参数](../../game-configs/Palworld/README.md#更新与部署参数)。
 
 ### 验证一次改动
 
 提交前至少执行：
 
 ```powershell
-cmake --build --preset ninja-msvc-x64 --target format-check PalworldEditor PalworldEditorTests PalworldEditorCommonTests PalworldEditorModLifecycleTests PalworldEditorBaseResourceSharingTests PalworldEditorRemotePalboxTests PalworldEditorCaptureOverrideTests PalworldEditorReviveTimerTests PalworldEditorFishingBoostTests PalworldEditorWaypointTeleportTests
+cmake --build --preset palworld --target format-check PalworldEditor PalworldEditorTests PalworldEditorCommonTests PalworldEditorModLifecycleTests PalworldEditorBaseResourceSharingTests PalworldEditorRemotePalboxTests PalworldEditorCaptureOverrideTests PalworldEditorReviveTimerTests PalworldEditorFishingBoostTests PalworldEditorWaypointTeleportTests
 ctest --test-dir build/msvc --output-on-failure
 git diff --check
 ```
@@ -325,8 +313,7 @@ BlueprintResearch 或等价的仓储登记/材料路径 mod 同时启用。热�
 失败为永久并立即终结等待，析构线程自身不得访问 Unreal。
 
 **部署契约。** C++ mod 位于 `Pal/Binaries/Win64/ue4ss/Mods/PalworldEditor/dlls/main.dll`，
-使用 enabled.txt 或现有 mod 配置启用。game-configs/Palworld/delivery.cmake 的 deploy 只依赖 UE4SS 与 PalworldEditor，
-然后复制两个 DLL；不构建 proxy，不安装全量资源。deploy.ps1 可单独部署已有构建结果。
+使用 enabled.txt 或现有 mod 配置启用。`deploy` 在检查通过后仅更新现有两个 DLL，保留原设置和适配资源。
 部署前检查游戏进程及文件占用，不覆盖加载器、适配文件、mods.txt/json、其他 mod 或用户配置。
 不提供安装事务或自动回滚；失败后保持游戏关闭，修复问题并重新部署两个 DLL。
 详情与参数以 README.md 的“更新与部署参数”为准。
@@ -339,7 +326,7 @@ BlueprintResearch 或等价的仓储登记/材料路径 mod 同时启用。热�
 clangd 读取 `build/msvc/compile_commands.json`（preset 里设置了 `CMAKE_EXPORT_COMPILE_COMMANDS=ON`）。
 本工程用 MSVC 构建，所以该文件里记录的是 `cl.exe` 调用，clangd 会自动把它们翻译成自己的 clang-cl
 前端——不需要单独的 clang 工具链。修改 `CMakeLists.txt` 或新增源文件后，请重新运行
-`cmake --preset ninja-msvc-x64` 来刷新它。
+`cmake --preset palworld` 来刷新它。
 
 - clang-tidy 通过 `.clang-tidy` 在 clangd 内部运行；target 只选择 `mods/` 下的翻译单元，第三方头
   文件仍会被解析，但 `HeaderFilterRegex: 'mods[/\]'` 会抑制其常规诊断。Windows 下 `tidy-check` 是

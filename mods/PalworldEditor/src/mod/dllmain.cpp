@@ -3,8 +3,8 @@
  * @brief 实现 PalworldEditor mod 生命周期、ImGui 界面、跨线程请求交接和 DLL 导出入口。
  * @details ImGui 回调运行在 GUI 线程，只读取互斥量保护的快照并提交请求；EngineTick
  *          回调运行在游戏线程，是执行 Unreal 反射操作的唯一入口。结果通过互斥量保护的缓存和
- *          技能快照返回 GUI。构建使用 `cmake --preset ninja-msvc-x64`，部署使用
- *          `cmake --build --preset ninja-msvc-x64 --target deploy`。
+ *          技能快照返回 GUI。构建使用 `cmake --preset palworld`，部署使用
+ *          `cmake --build --preset palworld --target deploy`。
  */
 
 #include <atomic>

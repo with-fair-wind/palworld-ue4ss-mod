@@ -29,26 +29,23 @@ Palworld 1.0 需要 UE4SS **Experimental (Palworld)** 运行时 + PalSchema（�
 
 - **Visual Studio 2022**（最新）+ "使用 C++ 的桌面开发"工作负载（MSVC + Ninja）；C++23 通过
   `/std:c++latest` 启用；
-- **CMake ≥ 3.26** 与 **Git**（`mod.ps1 setup` 依赖）；
+- **CMake ≥ 3.26** 与 **Git**；
 - **Rust stable**（`cargo`/`rustc`）：RE-UE4SS 的 `UE4SS` target 会构建 Rust 实现的 PatternSleuth
   依赖。
 
 ### 初始化与构建
 
-使用 PowerShell 7。`pwsh mod.ps1 setup` 首次获取 UE4SS 和递归子模块；
-`pwsh mod.ps1 setup -Update` 显式同步到 game.json 锁定的提交，子模块跟随父提交，不用 --remote。
-`pwsh mod.ps1 test` 加载 VS x64 环境，构建 UE4SS、PalworldEditor 并测试，默认 build/msvc。
-依赖或工具链变化时使用新的 -BuildDirectory。
-完全退出游戏后执行 deploy.ps1，只替换已有安装中的 UE4SS.dll 和本 mod main.dll。
-加载器、适配文件、用户配置和其他 mod 保留。首次安装运行时由兼容发行包或创意工坊完成。
-完整用法见 [README 更新与部署参数](../../game-configs/Palworld/README.md#更新与部署参数)，deploy-ue4ss 为 deploy 的兼容别名。
+在 MSVC x64 开发者环境中执行 `cmake --workflow --preset palworld-check`。
+首次配置检出锁定依赖，更新提交需保留旧产物并用 `-B build/msvc-next -DMODFW_UPDATE=ON`。
+完全退出游戏和服务器后才能显式部署。兼容运行时和适配由发行包或创意工坊提供。
+详见 [更新与部署参数](../../game-configs/Palworld/README.md#更新与部署参数)。
 
 ### 验证
 
 提交前至少运行：
 
 ```powershell
-cmake --build --preset ninja-msvc-x64 --target format-check PalworldEditor PalworldEditorTests PalworldEditorCommonTests PalworldEditorModLifecycleTests PalworldEditorBaseResourceSharingTests PalworldEditorRemotePalboxTests PalworldEditorCaptureOverrideTests PalworldEditorReviveTimerTests PalworldEditorFishingBoostTests PalworldEditorWaypointTeleportTests
+cmake --build --preset palworld --target format-check PalworldEditor PalworldEditorTests PalworldEditorCommonTests PalworldEditorModLifecycleTests PalworldEditorBaseResourceSharingTests PalworldEditorRemotePalboxTests PalworldEditorCaptureOverrideTests PalworldEditorReviveTimerTests PalworldEditorFishingBoostTests PalworldEditorWaypointTeleportTests
 ctest --test-dir build/msvc --output-on-failure
 git diff --check
 ```
@@ -109,7 +106,7 @@ Unreal 数组地址，解析得到的 `UObject*` 只在当次回调内使用。
 
 clangd 读取 `build/msvc/compile_commands.json`（preset 已设 `CMAKE_EXPORT_COMPILE_COMMANDS=ON`），自动把
 其中的 `cl.exe` 调用翻译为 clang-cl，无需单独 clang 工具链。修改 CMake 或新增源文件后，重新运行
-`cmake --preset ninja-msvc-x64` 刷新该文件。clangd 若报 "system header not found" / 找不到
+`cmake --preset palworld` 刷新该文件。clangd 若报 "system header not found" / 找不到
 Windows SDK，允许它查询 MSVC 驱动（如
 `"clangd.arguments": ["--query-driver=C:/Program Files/Microsoft Visual Studio/**/Hostx64/x64/cl.exe"]`）。
 

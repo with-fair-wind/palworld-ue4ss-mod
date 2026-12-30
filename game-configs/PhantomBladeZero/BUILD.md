@@ -4,36 +4,37 @@ PBZEditor 支持背包数量编辑、物品目录和按名称或 ID 搜索。进
 
 ## 构建与打包
 
-常用入口为 `pwsh mod.ps1 setup -Game PhantomBladeZero`、`pwsh mod.ps1 test -Game PhantomBladeZero` 和
-`pwsh mod.ps1 package -Game PhantomBladeZero -Runtime`。去掉 `-Runtime` 为每个 mod 生成独立 ZIP，也可追加 `-Mod PBZEditor` 只打包主 mod。
-两种发布方式都先完成凭据校验。旧的 `package-PBZEditor` 目标现在与其他游戏一致，只生成 mod 包。
-以下为等价的手动运行包流程。
+在 MSVC x64 开发者终端运行 `cmake --workflow --preset pbz-check` 完成开发检查。
+执行 `cmake --workflow --preset pbz-release` 同时生成普通包、完整运行包和构建凭据。
+仅制作普通包时使用以下步骤，任何一步失败均应停止。
 
-从仓库根目录执行。PBZ 的依赖由 `game.json` 的完整提交 固定，打包时与适配清单中的 `testedUE4SSCommit` 核对。
-
-```powershell
-pwsh mod.ps1 setup -Game PhantomBladeZero
-# 手动开发流程，在 VS x64 开发者 PowerShell 执行
+```shell
 cmake --preset pbz
-cmake --build --preset pbz --target UE4SS proxy PBZEditor PBZItemTests
-ctest --test-dir build/pbz --output-on-failure
-
-# 准备发布时验证构建输入、头文件依赖、测试与产物，签发凭据
-pwsh mod.ps1 package -Game PhantomBladeZero -Runtime
+cmake --build --preset pbz-begin
+cmake --build --preset pbz-finish
+cmake --build --preset pbz --target package-mod
 ```
 
-完整运行包位于 `build/pbz/packages/`，组装文件位于 `build/pbz/runtime/PhantomBladeZero/`，构建凭据为 `build/pbz/build-info.json`。
+`pbz-begin` 失效旧凭据并记录输入。`pbz-finish` 构建 UE4SS、代理、Mod，完成测试和头文件依赖校验，
+重新核对输入后生成 `build/pbz/build-info.json`。两种包均拒绝过期凭据。
+使用 `package-PBZEditor` 可以只生成该 Mod 的 ZIP。`package-runtime` 生成完整运行包，需要 PowerShell 7。
+成品位于 `build/pbz/packages/`，运行文件位于 `build/pbz/runtime/PhantomBladeZero/`。
 
-## 追加 Mod
-
-`pwsh mod.ps1 add -Game PhantomBladeZero -Mod ExtraTools` 会生成新目录并登记版本。
-将新增文件加入 Git 后重新执行完整打包。发布凭据验证所有已登记 DLL 和实际编译对象的头文件依赖。
-每个 mod 的 `dlls/main.dll` 和 `enabled.txt` 都会进入运行包。初装包含新增标记，
-日常部署只替换现有 DLL，遇到缺失文件时拒绝写入。旧版双 DLL 恢复凭据仍只恢复原有文件。
-移除 mod 时请保留原备份对应的配置，使用新构建目录，避免误清理暂存文件。
+`game.json` 的 UE4SS 提交必须与 `manifest.json` 的 `testedUE4SSCommit` 一致。配置还锁定清单原始字节的 SHA-256。
+变更基线前逐项复核游戏 FileVersion、Steam 版本、来源包、布局和签名，禁止直接更新哈希跳过适配验证。
+新增 Mod 在 `mods/` 添加工程并登记版本，纳入 Git 后重新发布并显式初装。旧备份只恢复原文件集合。
 
 ## 部署与恢复
 
-退出游戏后，在仓库根使用 `pwsh mod.ps1 install -Game PhantomBladeZero -InstallDirectory <游戏根>` 初装。日常更新使用 `pwsh mod.ps1 deploy -Game PhantomBladeZero -InstallDirectory <游戏根>`，或配置 `PBZ_INSTALL_DIR` 后显式构建 `deploy-pbz`。恢复使用 `pwsh mod.ps1 restore -Game PhantomBladeZero -Receipt <receipt.json>`。游戏根须包含 `platform/steam/PBZ.exe`，并与仓库备份目录同卷。
+游戏根须包含 `platform/steam/PBZ.exe`，与仓库备份目录同卷。完全退出游戏后，
+执行 `cmake --preset pbz -DMODFW_INSTALL_DIR=D:/Games/PBZ` 设置路径，再明确选择一个操作。
 
-完整构建完成后，用 `pwsh tests/pbz/deploy_tests.ps1 -EvidenceDirectory <已存在的目录>` 运行隔离部署测试。测试会暂时改动并恢复受测文件，应与编辑和构建错开。
+| 目标 | 行为 |
+| --- | --- |
+| `cmake --build --preset pbz --target deploy-install` | 初装代理、设置、适配、运行时及已登记 Mod |
+| `cmake --build --preset pbz --target deploy` | 仅更新已存在且有启用标记的 DLL，保留设置和适配 |
+| `cmake --build --preset pbz --target deploy-restore` | 先用 `cmake --preset pbz -DMODFW_RECEIPT=<绝对凭据路径>` 指定实际恢复凭据 |
+
+完整发布后用 `pwsh -NoProfile -File tests/pbz/deploy_tests.ps1 -EvidenceDirectory <已存在的目录>`
+运行隔离测试。测试暂时改动并恢复受测文件，须与编辑、编译和打包错开。游戏内清单见
+[开发约定](../../mods/PBZEditor/AGENTS.md)。

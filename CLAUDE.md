@@ -1,12 +1,12 @@
 # UE4SS C++ Mod Framework
 
-默认游戏为 Palworld。使用根目录的 `mod.ps1` 和 [README](README.md) 中的统一命令。
-每个游戏用 `game-configs/<Game>/game.json` 声明依赖、构建目录和 mod 版本。
+默认游戏为 Palworld。使用 [README](README.md) 中的 CMake Presets 和 CTest。
+每个游戏用 `game-configs/<Game>/game.json` 声明依赖和 mod 版本。
 在 `mods/<Mod>/CMakeLists.txt` 使用 `ue4ss_add_mod` 和 `ue4ss_add_test` 或 `ue4ss_test_exports`。
 跨游戏共用且语义相同的基础操作放在 `framework/include/modfw/`。业务规则、对象路径和恢复策略留在各 mod。
 普通配置、构建、测试、打包不得写入游戏。显式部署时必须保留各游戏的停机、校验和恢复约束。
 
-修改公共层时运行 `pwsh tests/framework_tests.ps1`，再分别运行 `pwsh mod.ps1 test -Game <Game>`。
+修改公共层时运行 `cmake -P tests/framework_tests.cmake`，再分别运行 `cmake --workflow --preset <name>-check`（palworld、pbz、example）。
 对 Palworld 的修改及涉及该游戏的公共改动必须同时遵守 [Palworld 开发与游戏内验证清单](mods/PalworldEditor/CLAUDE.md)。
 PBZ 还需遵守 [PBZ 开发约定](mods/PBZEditor/AGENTS.md) 和 [发布流程](game-configs/PhantomBladeZero/BUILD.md)。
 不得用本地构建替代游戏内验证。

@@ -10,7 +10,7 @@ endif()
 if(NOT EXISTS "${BUILD_DIR}/compile_commands.json")
     message(FATAL_ERROR
         "RunClangTidy.cmake: ${BUILD_DIR}/compile_commands.json not found. "
-        "Run cmake --preset ninja-msvc-x64 first.")
+        "Run cmake --preset palworld first.")
 endif()
 if(NOT MODE STREQUAL "fix" AND NOT MODE STREQUAL "check")
     message(FATAL_ERROR "RunClangTidy.cmake: MODE must be 'fix' or 'check'")
