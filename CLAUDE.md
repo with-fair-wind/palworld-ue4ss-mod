@@ -28,11 +28,11 @@ PBZ 还需遵守 [PBZ 开发约定](mods/PBZEditor/AGENTS.md) 和 [发布流程]
 
 - **格式**（`.clang-format`，Google 风格改编）：C++23、4 空格缩进、列宽 100、大括号 Attach、
   指针对齐 Left、`IncludeBlocks: Regroup`（std 头 → 尖括号头 → 引号头）。`format` / `format-check`
-  CMake target 处理 `mods/` 下 Git 跟踪的 C/C++ 文件；
+  CMake target 处理当前 Mod、示例和公共框架中 Git 跟踪的 C/C++ 文件；
 - **静态检查**（`.clang-tidy`）：启用 bugprone / cert / clang-analyzer / concurrency /
   cppcoreguidelines / misc / modernize / performance / portability / readability 各系列；UE4SS/
   Unreal 互操作相关的检查（C 风格转换、`reinterpret_cast`、非 const 全局等）属于刻意豁免。
-  `tidy` / `tidy-check` target 运行于 `compile_commands.json` 中 `mods/` 下的翻译单元；
+  `tidy` / `tidy-check` target 运行于 `compile_commands.json` 中 Mod、示例及公共框架的翻译单元；
 - **doxygen 注释**：公共头文件中的类型与函数必须有 `@file` + `@brief`（需要时补 `@details`）；
   参数用 `@param[in]` / `@param[out]`，返回值用 `@retval` / `@return`，行为约束与前提条件用
   `@note`。实现文件的关键路径同样写简短注释；

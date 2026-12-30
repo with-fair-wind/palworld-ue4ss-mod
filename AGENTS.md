@@ -26,11 +26,11 @@ PBZ 还需遵守 [PBZ 开发约定](mods/PBZEditor/AGENTS.md) 和 [发布流程]
 
 - `.clang-format`（Google 风格改编）：C++23、4 空格缩进、列宽 100、大括号 Attach、指针对齐
   Left、`IncludeBlocks: Regroup`（std 头 → 尖括号头 → 引号头），`FixNamespaceComments: true`。
-  `format` / `format-check` target 处理 `mods/` 下 Git 跟踪的 C/C++ 文件；
+  `format` / `format-check` target 处理当前 Mod、示例和公共框架中 Git 跟踪的 C/C++ 文件；
 - `.clang-tidy`：启用 bugprone / cert / clang-analyzer / concurrency / cppcoreguidelines /
   misc / modernize / performance / portability / readability 各系列；UE4SS/Unreal 互操作相关
   检查（C 风格转换、`reinterpret_cast`、非 const 全局、成员初始化等）属于刻意豁免。
-  `tidy`（写修复）与 `tidy-check`（只读）target 运行于 `compile_commands.json` 中 `mods/` 下的
+  `tidy`（写修复）与 `tidy-check`（只读）target 运行于 `compile_commands.json` 中 Mod、示例及公共框架的
   翻译单元；`-DMODFW_CLANG_TIDY_WARNINGS_AS_ERRORS=ON` 可让 `tidy-check` 遇诊断失败；
 - doxygen 注释：公共头文件的类型与函数必须有 `@file` + `@brief`（需要时补 `@details`）；参数用
   `@param[in]` / `@param[out]`，返回值用 `@retval` / `@return`，行为约束与前提条件用 `@note`；

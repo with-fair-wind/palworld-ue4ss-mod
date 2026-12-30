@@ -197,6 +197,6 @@ UBIM Lite、BlueprintResearch 或其他修改相同资源路径的 mod 同时测
 C++ mod 安装到游戏 `Pal/Binaries/Win64/ue4ss/Mods/<ModName>/dlls/main.dll`（把构建出的 DLL 改名；
 用 `<ModName>.dll` 也可以）。启用方式：在 mod 文件夹里放一个空的 `enabled.txt`，**或**者在
 `ue4ss/Mods/mods.txt` 中 `Keybinds` 行的上方加一行 `<ModName> : 1`。`deploy` target
-（`game-configs/Palworld/delivery.cmake`）通过 `$<TARGET_FILE:PalworldEditor>` 和 `$<TARGET_FILE:UE4SS>` 获取产物路径，
-构建后复制两个 DLL；不自动启用 mod，不更新配置或适配文件。测试独立执行，无暂存或事务回滚。
+（`cmake/Delivery.cmake`）通过 `$<TARGET_FILE:PalworldEditor>` 和 `$<TARGET_FILE:UE4SS>` 获取产物路径，
+构建后复制两个 DLL；不自动启用 mod，不更新配置或适配文件。先执行检查和备份，失败时尝试回滚并验证。
 详细参数见 README.md 的“更新与部署参数”。
