@@ -43,9 +43,10 @@ foreach(mod IN LISTS game_mods)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/objects-${mod}.txt"
         CONTENT "$<JOIN:$<TARGET_OBJECTS:${mod}>,\n>\n")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-${mod}.json" CONTENT
-        "{\"game\":\"${UE4SS_GAME}\",\"runtimeDll\":\"$<TARGET_FILE:UE4SS>\",\"modDll\":\"$<TARGET_FILE:${mod}>\"}\n")
+        "{\"game\":\"${UE4SS_GAME}\",\"commit\":\"${framework_commit}\",\"runtimeDll\":\"$<TARGET_FILE:UE4SS>\",\"modDll\":\"$<TARGET_FILE:${mod}>\"}\n")
 endforeach()
 # Framework coverage cannot substitute for a missing mod test.
 ue4ss_add_test(ModFrameworkTests Framework.Common "${CMAKE_SOURCE_DIR}/tests/framework_tests.cpp")
 get_property(expected GLOBAL PROPERTY MODFW_TEST_NAMES)
 file(WRITE "${CMAKE_BINARY_DIR}/modfw-tests.txt" "${expected}")
+include("${root}/cmake/Delivery.cmake")

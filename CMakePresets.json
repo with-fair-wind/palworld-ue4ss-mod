@@ -106,7 +106,8 @@
       "configurePreset": "pbz",
       "jobs": 4,
       "targets": [
-        "package-mod"
+        "package-mod",
+        "package-runtime"
       ]
     },
     {
@@ -132,6 +133,22 @@
       "jobs": 4,
       "targets": [
         "package-mod"
+      ]
+    },
+    {
+      "name": "pbz-begin",
+      "configurePreset": "pbz",
+      "jobs": 4,
+      "targets": [
+        "release-begin"
+      ]
+    },
+    {
+      "name": "pbz-finish",
+      "configurePreset": "pbz",
+      "jobs": 4,
+      "targets": [
+        "release-finish"
       ]
     }
   ],
@@ -228,6 +245,14 @@
         {
           "type": "configure",
           "name": "pbz"
+        },
+        {
+          "type": "build",
+          "name": "pbz-begin"
+        },
+        {
+          "type": "build",
+          "name": "pbz-finish"
         },
         {
           "type": "build",
