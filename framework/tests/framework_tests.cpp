@@ -2,8 +2,10 @@
  * @file framework_tests.cpp
  * @brief 参数方向纯标志判定测试：覆盖 CPF_Parm/OutParm/ConstParm/ReturnParm 全部 16 种组合。
  */
+#include <chrono>
 #include <iostream>
 
+#include <modfw/core/frame_budget.hpp>
 #include <modfw/core/parameter_direction.hpp>
 #include <modfw/core/parameter_layout.hpp>
 #ifdef _WIN32
@@ -102,7 +104,19 @@ void test_utf8() {
 #endif
 }
 
+void test_frame_budget() {
+    using namespace std::chrono_literals;
+    const modfw::FrameBudget::Clock::time_point start{};
+    const modfw::FrameBudget frame{500us, start};
+    CHECK(frame.elapsed(start + 150us) == 150us);
+    CHECK(!frame.expired(start + 499us));
+    CHECK(frame.expired(start + 500us));
+    CHECK(frame.expired(start + 2ms));
+    CHECK((modfw::FrameBudget{0us, start}.expired(start)));
+}
+
 int main() {
+    test_frame_budget();
     test_parameter_layout();
     test_all_flag_combinations();
     test_const_reference_is_input_only();

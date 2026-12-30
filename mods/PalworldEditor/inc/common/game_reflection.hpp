@@ -19,20 +19,18 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UnrealCoreStructs.hpp>
 #include <modfw/reflection/function_params.hpp>
+#include <modfw/reflection/property.hpp>
 
 namespace pal_game {
 /** @brief 主玩家背包数据对象的 Unreal 类名。 */
 inline constexpr const TCHAR* kInventoryClassName = STR("PalPlayerInventoryData");
 
-/**
- * @brief 对 UObject 观察指针执行轻量有效性检查。
- * @param[in] obj 待检查的非拥有 UObject 指针。
- * @retval true 指针非空且仍能取得类元数据。
- * @retval false 指针为空或对象的类元数据已经失效。
- * @warning 本检查不能延长对象生命周期，也不能保证对象在后续帧仍然有效。
+/** @brief Check the class pointer on this game-thread call only.
+ * @param[in] obj Borrowed Unreal object.
+ * @return True if the object has class metadata.
  */
-inline auto is_valid(RC::Unreal::UObject* obj) -> bool {
-    return obj != nullptr && obj->GetClassPrivate() != nullptr;
+[[nodiscard]] inline auto is_valid(RC::Unreal::UObject* obj) -> bool {
+    return modfw::has_class(obj);
 }
 
 using modfw::FunctionParams;
@@ -54,11 +52,7 @@ using modfw::is_return_parameter;
 [[nodiscard]] inline auto matches_struct_identity(RC::Unreal::FStructProperty* property,
                                                   const wchar_t* structName,
                                                   const std::size_t expectedSize) -> bool {
-    if (property == nullptr) {
-        return false;
-    }
-    const auto* const structObject = property->GetStruct().Get();
-    return structObject != nullptr && structObject->GetName() == structName &&
+    return modfw::has_struct_name(property, structName) &&
            static_cast<std::size_t>(property->GetElementSize()) == expectedSize;
 }
 
@@ -66,34 +60,6 @@ using modfw::is_return_parameter;
 [[nodiscard]] inline auto object_full_name(RC::Unreal::UObject* object) -> std::wstring {
     return is_valid(object) ? std::wstring{object->GetFullName()} : std::wstring{};
 }
-
-namespace detail {
-/** @brief 检查整数 C++ 类型是否与具体 Unreal 数值属性类型精确对应。 */
-template <typename T>
-[[nodiscard]] inline auto matches_integral_property(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    using Value = std::remove_cv_t<T>;
-    if constexpr (std::is_same_v<Value, std::int8_t>) {
-        return CastField<FInt8Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint8_t>) {
-        return CastField<FByteProperty>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int16_t>) {
-        return CastField<FInt16Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint16_t>) {
-        return CastField<FUInt16Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int32_t>) {
-        return CastField<FIntProperty>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint32_t>) {
-        return CastField<FUInt32Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int64_t>) {
-        return CastField<FInt64Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint64_t>) {
-        return CastField<FUInt64Property>(property) != nullptr;
-    } else {
-        return false;
-    }
-}
-}  // namespace detail
 
 /**
  * @brief 从对象实际类链调用一个无输入参数、返回指定受支持类型的函数。
@@ -133,7 +99,7 @@ template <typename T>
         return property->GetPropertyValueInContainer(params.data());
     } else if constexpr (std::is_integral_v<T>) {
         auto* const property = CastField<FNumericProperty>(returnProperty);
-        if (property == nullptr || !detail::matches_integral_property<T>(property)) {
+        if (property == nullptr || !modfw::matches_integral_property<T>(property)) {
             return std::nullopt;
         }
         FunctionParams params{function};

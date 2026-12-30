@@ -36,6 +36,7 @@
 #include <common/text_encoding.hpp>
 #include <mod/mod_core.hpp>
 #include <modfw/platform/pin_module.hpp>
+#include <modfw/runtime/hook.hpp>
 #include <pal_revive/pal_revive.hpp>
 #include <skills/pal_resolution_scheduler.hpp>
 
@@ -835,12 +836,11 @@ auto PalworldEditorMod::unregister_callback(Hook::GlobalCallbackId& callbackId) 
     }
     const auto ownedId = callbackId;
     callbackId = Hook::ERROR_ID;
-    try {
-        if (!Hook::UnregisterCallback(ownedId)) {
-            log_noexcept<LogLevel::Warning>(
-                STR("PalworldEditor: failed to unregister callback id={}\n"), ownedId);
-        }
-    } catch (...) {
+    const auto result = modfw::unregister_callback(ownedId);
+    if (result == modfw::UnregisterResult::Rejected) {
+        log_noexcept<LogLevel::Warning>(
+            STR("PalworldEditor: failed to unregister callback id={}\n"), ownedId);
+    } else if (result == modfw::UnregisterResult::Exception) {
         log_noexcept<LogLevel::Warning>(
             STR("PalworldEditor: unregistering callback id={} threw an exception.\n"), ownedId);
     }

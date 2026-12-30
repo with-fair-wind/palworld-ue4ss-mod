@@ -13,6 +13,7 @@
 #include <imgui.h>
 #include <items/item_editor.hpp>
 #include <modfw/platform/pin_module.hpp>
+#include <modfw/runtime/hook.hpp>
 
 #include "items/item_runtime.hpp"
 #include "items/item_ui.hpp"
@@ -139,13 +140,9 @@ public:
             if (id == Hook::ERROR_ID) {
                 continue;
             }
-            try {
-                if (Hook::UnregisterCallback(id)) {
-                    id = Hook::ERROR_ID;
-                } else {
-                    clean = false;
-                }
-            } catch (...) {
+            if (modfw::unregister_callback(id) == modfw::UnregisterResult::Removed) {
+                id = Hook::ERROR_ID;
+            } else {
                 clean = false;
             }
         }

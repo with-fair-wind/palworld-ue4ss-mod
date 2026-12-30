@@ -29,7 +29,9 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealFlags.hpp>
+#include <modfw/core/frame_budget.hpp>
 #include <modfw/reflection/function_params.hpp>
+#include <modfw/reflection/property.hpp>
 #include <modfw/text/utf8.hpp>
 #undef GetObject
 
@@ -43,10 +45,9 @@ using namespace RC::Unreal;
 }
 
 [[nodiscard]] auto live(UObject* object) -> bool {
-    return object != nullptr && object->GetClassPrivate() != nullptr &&
-           !object->HasAnyFlags(static_cast<EObjectFlags>(RF_ClassDefaultObject |
-                                                          RF_ArchetypeObject | RF_BeginDestroyed |
-                                                          RF_FinishDestroyed));
+    return modfw::has_class(object) && !object->HasAnyFlags(static_cast<EObjectFlags>(
+                                           RF_ClassDefaultObject | RF_ArchetypeObject |
+                                           RF_BeginDestroyed | RF_FinishDestroyed));
 }
 
 [[nodiscard]] auto class_named(UClass* type, const wchar_t* expected) -> bool {
@@ -219,7 +220,7 @@ struct Context {
 
 [[nodiscard]] auto integer(UObject* object, const wchar_t* name) -> std::int32_t {
     auto* member = field<FIntProperty>(object, name);
-    if (member == nullptr || member->GetArrayDim() != 1) {
+    if (!modfw::matches_integral_property<std::int32_t>(member)) {
         throw std::runtime_error("物品整数属性不匹配。");
     }
     return member->GetPropertyValueInContainer(object);
@@ -336,8 +337,7 @@ struct Context {
     }
     auto* adds = field<FBoolProperty>(object, STR("bIsAddAttributeItem"));
     auto* data = field<FStructProperty>(object, STR("ItemDataStruct"));
-    if (adds == nullptr || data == nullptr || data->GetStruct().Get() == nullptr ||
-        data->GetStruct().Get()->GetName() != STR("PBZItemDataStruct")) {
+    if (adds == nullptr || !modfw::has_struct_name(data, STR("PBZItemDataStruct"))) {
         throw std::runtime_error("物品数据结构不匹配。");
     }
     item.adds_attribute = adds->GetPropertyValueInContainer(object);
@@ -355,8 +355,7 @@ struct Context {
     item.integration_count = integration->GetPropertyValueInContainer(storage);
     item.integration_target = !target->GetPropertyValueInContainer(storage).IsNone();
     auto* label = CastField<FStructProperty>(property(structure, STR("ItemName")));
-    if (label != nullptr && label->GetStruct().Get() != nullptr &&
-        label->GetStruct().Get()->GetName() == STR("FlowLocText")) {
+    if (modfw::has_struct_name(label, STR("FlowLocText"))) {
         auto* text =
             CastField<FTextProperty>(property(label->GetStruct().Get(), STR("ValueCache")));
         if (text != nullptr && text->GetElementSize() == FText::StaticSize() &&
@@ -376,8 +375,7 @@ struct Context {
             }
         }
     }
-    if (item.name == item.id && label != nullptr && label->GetStruct().Get() != nullptr &&
-        label->GetStruct().Get()->GetName() == STR("FlowLocText")) {
+    if (item.name == item.id && modfw::has_struct_name(label, STR("FlowLocText"))) {
         const auto display = localized_label(current, label, storage);
         const auto after_label = context(engine);
         if (after_label.world->GetPathName() != world ||
@@ -497,8 +495,7 @@ auto validate_table(const CatalogSource& source, bool read_names) -> std::vector
     if (read_names) {
         auto* array = CastField<FArrayProperty>(property(function, L"OutRowNames"));
         auto* name = array ? CastField<FNameProperty>(array->GetInner()) : nullptr;
-        if (!is_output_parameter(array) || array->GetArrayFlags() != EArrayPropertyFlags::None ||
-            array->GetElementSize() != sizeof(FScriptArray) || !name || name->GetArrayDim() != 1 ||
+        if (!is_output_parameter(array) || !modfw::is_heap_array(array) || !name ||
             name->GetElementSize() != sizeof(FName)) {
             throw std::runtime_error("Unsupported native table names");
         }
@@ -563,9 +560,9 @@ auto validate_table(const CatalogSource& source, bool read_names) -> std::vector
 }
 
 auto within_row(FProperty* member, const UStruct* schema) -> bool {
-    return member && member->GetArrayDim() == 1 && member->GetElementSize() > 0 &&
-           member->GetOffset_Internal() >= 0 &&
-           member->GetOffset_Internal() <= schema->GetPropertiesSize() - member->GetElementSize();
+    return schema && member &&
+           modfw::parameter_fits(schema->GetPropertiesSize(), member->GetOffset_Internal(),
+                                 member->GetElementSize(), member->GetArrayDim());
 }
 
 // Acquisition can create a new object and a historical record, so the ordinary stack
@@ -1195,9 +1192,7 @@ bool registry_loading(UObject* receiver) {
 std::size_t registry_table_count(UObject* receiver) {
     auto* fn = registry_function(receiver, L"GetAssetsByClass");
     auto* list = CastField<FArrayProperty>(property(fn, L"OutAssetData"));
-    if (!is_output_parameter(list) || list->GetArrayFlags() != EArrayPropertyFlags::None ||
-        !list->GetInner() || list->GetInner()->GetArrayDim() != 1 ||
-        list->GetElementSize() != sizeof(FScriptArray)) {
+    if (!is_output_parameter(list) || !modfw::is_heap_array(list)) {
         throw std::runtime_error("Registry output array unsupported");
     }
     auto* element = CastField<FStructProperty>(list->GetInner());
@@ -1268,7 +1263,7 @@ auto ItemRuntime::start_refresh(UEngine* engine, const Request& request) -> void
 auto ItemRuntime::continue_refresh(UEngine* engine) -> void {
     constexpr auto kFrameBudget = std::chrono::milliseconds{2};
     constexpr std::size_t kItemsPerFrame = 16;
-    const auto start = std::chrono::steady_clock::now();
+    const modfw::FrameBudget frame{kFrameBudget};
     std::size_t processed{};
     auto job = std::move(*refresh_);
     refresh_.reset();  // A nested LoadMap callback must not invalidate an active job reference.
@@ -1279,7 +1274,7 @@ auto ItemRuntime::continue_refresh(UEngine* engine) -> void {
         }
         ++job.next;
         ++processed;
-        if (std::chrono::steady_clock::now() - start >= kFrameBudget) {
+        if (frame.expired()) {
             break;
         }
     }
@@ -1525,6 +1520,7 @@ auto ItemRuntime::continue_catalog(UEngine* engine) -> void {
     auto job = std::move(*catalog_);
     catalog_.reset();
     const auto start = std::chrono::steady_clock::now();
+    const modfw::FrameBudget frame{std::chrono::milliseconds{2}, start};
     const auto active = [&] {
         return !state_->closed() && state_->snapshot()->generation == job.generation;
     };
@@ -1597,8 +1593,7 @@ auto ItemRuntime::continue_catalog(UEngine* engine) -> void {
                 if (!active()) {
                     return;
                 }
-                if (processed != 0 &&
-                    std::chrono::steady_clock::now() - start >= std::chrono::milliseconds{2}) {
+                if (processed != 0 && frame.expired()) {
                     break;
                 }
                 const auto& key = job.keys[job.next];
@@ -1642,7 +1637,7 @@ auto ItemRuntime::continue_catalog(UEngine* engine) -> void {
                 if (!active()) {
                     return;
                 }
-                if (std::chrono::steady_clock::now() - start >= std::chrono::milliseconds{2}) {
+                if (frame.expired()) {
                     break;
                 }
             }
