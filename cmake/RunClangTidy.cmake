@@ -20,7 +20,9 @@ endif()
 # header that is not part of this build. Clang 22 also diagnoses an enum bitwise
 # operation in a vendored Unreal header as an error. Keep project checks enabled,
 # but make the third-party headers parse with the same intent as the MSVC build.
+# Clang-cl may ignore MSVC's new -std:c++23 spelling and fall back to C++14.
 set(MODFW_TIDY_EXTRA_ARGS
+    -extra-arg=/std:c++latest
     -extra-arg=-U__clang_analyzer__
     -extra-arg=-Wno-enum-enum-conversion
 )

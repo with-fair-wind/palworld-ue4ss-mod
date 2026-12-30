@@ -20,7 +20,7 @@ cmake --build --preset example --target package-mod
 | --- | --- | --- | --- |
 | `palworld` | [PalworldEditor](game-configs/Palworld/README.md) | `build/msvc` | `cmake --workflow --preset palworld-check` |
 | `pbz` | [PBZEditor](game-configs/PhantomBladeZero/BUILD.md) | `build/pbz` | `cmake --workflow --preset pbz-check` |
-| `example` | [ExampleMod](examples/Example) | `build/example` | `cmake --workflow --preset example-check` |
+| `example` | [ExampleMod 和 FrameworkExample](examples/Example) | `build/example` | `cmake --workflow --preset example-check` |
 
 用 `cmake --list-presets=all` 查看预设。Visual Studio 打开文件夹，VS Code 安装 CMake Tools，
 选择配置预设和生成目标。CLion 可配置同一 MSVC x64 工具链。个人路径写入 Git 忽略的
@@ -47,9 +47,9 @@ cmake --workflow --preset pbz-release
 
 ## 接入游戏和 Mod
 
-1. 从 [示例](examples/Example) 复制 `CMakeLists.txt` 与 `src/` 到 `mods/MyEditor/`，
+1. 从 [最小示例](examples/Example/ExampleMod) 复制 `CMakeLists.txt` 与 `src/` 到 `mods/MyEditor/`，
    把两处文件中的 `ExampleMod` 替换为 `MyEditor`。
-2. 新游戏将示例 `game.json` 复制到 `game-configs/MyGame/game.json`，替换 Mod 名，
+2. 新游戏将示例 `game.json` 复制到 `game-configs/MyGame/game.json`，将 `mods` 替换为 `{"MyEditor":"0.1.0"}`，
    确认 `ue4ss.commit` 为目标游戏适用的完整提交。追加已有游戏时只需在该游戏 `mods` 中登记新名称和版本。
 3. 将新增文件纳入 Git，再使用预设或独立目录构建。追加游戏无需修改根 CMake 或共享预设。
 
@@ -66,6 +66,7 @@ ue4ss_test_exports(MyEditor)
 # ue4ss_add_test(MyEditorRules MyEditor.Rules tests/rules.cpp)
 ```
 
+[FrameworkExample](examples/Example/FrameworkExample) 展示初始化时的游戏线程检查、只读反射和纯值测试。
 `ue4ss_add_mod` 提供 C++23、UE4SS、公共头文件和 `MODFW_VERSION`。每个 Mod 独立登记测试。
 `framework/` 维护共用 C++ 原语，`cmake/` 组织依赖、构建、检查和打包，游戏业务留在 `mods/`。
 `game-configs/` 只存数据、说明和适配资源。省略 `runtime` 即禁用交付。
