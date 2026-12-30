@@ -59,232 +59,29 @@
     }
   ],
   "buildPresets": [
-    {
-      "name": "palworld",
-      "configurePreset": "palworld",
-      "jobs": 4,
-      "targets": [
-        "game-mods",
-        "game-tests"
-      ]
-    },
-    {
-      "name": "palworld-check",
-      "configurePreset": "palworld",
-      "jobs": 4,
-      "targets": [
-        "game-check"
-      ]
-    },
-    {
-      "name": "palworld-release",
-      "configurePreset": "palworld",
-      "jobs": 4,
-      "targets": [
-        "package-mod"
-      ]
-    },
-    {
-      "name": "pbz",
-      "configurePreset": "pbz",
-      "jobs": 4,
-      "targets": [
-        "game-mods",
-        "game-tests"
-      ]
-    },
-    {
-      "name": "pbz-check",
-      "configurePreset": "pbz",
-      "jobs": 4,
-      "targets": [
-        "game-check"
-      ]
-    },
-    {
-      "name": "pbz-release",
-      "configurePreset": "pbz",
-      "jobs": 4,
-      "targets": [
-        "package-mod",
-        "package-runtime"
-      ]
-    },
-    {
-      "name": "example",
-      "configurePreset": "example",
-      "jobs": 4,
-      "targets": [
-        "game-mods",
-        "game-tests"
-      ]
-    },
-    {
-      "name": "example-check",
-      "configurePreset": "example",
-      "jobs": 4,
-      "targets": [
-        "game-check"
-      ]
-    },
-    {
-      "name": "example-release",
-      "configurePreset": "example",
-      "jobs": 4,
-      "targets": [
-        "package-mod"
-      ]
-    },
-    {
-      "name": "pbz-begin",
-      "configurePreset": "pbz",
-      "jobs": 4,
-      "targets": [
-        "release-begin"
-      ]
-    },
-    {
-      "name": "pbz-finish",
-      "configurePreset": "pbz",
-      "jobs": 4,
-      "targets": [
-        "release-finish"
-      ]
-    }
+    {"name": "palworld", "configurePreset": "palworld", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "palworld-check", "configurePreset": "palworld", "jobs": 4, "targets": ["game-check"]},
+    {"name": "palworld-release", "configurePreset": "palworld", "jobs": 4, "targets": ["package-mod"]},
+    {"name": "pbz", "configurePreset": "pbz", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "pbz-check", "configurePreset": "pbz", "jobs": 4, "targets": ["game-check"]},
+    {"name": "pbz-release", "configurePreset": "pbz", "jobs": 4, "targets": ["package-mod", "package-runtime"]},
+    {"name": "example", "configurePreset": "example", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "example-check", "configurePreset": "example", "jobs": 4, "targets": ["game-check"]},
+    {"name": "example-release", "configurePreset": "example", "jobs": 4, "targets": ["package-mod"]},
+    {"name": "pbz-begin", "configurePreset": "pbz", "jobs": 4, "targets": ["release-begin"]},
+    {"name": "pbz-finish", "configurePreset": "pbz", "jobs": 4, "targets": ["release-finish"]}
   ],
   "testPresets": [
-    {
-      "name": "palworld",
-      "configurePreset": "palworld",
-      "filter": {
-        "include": {
-          "label": "^modfw$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
-    },
-    {
-      "name": "pbz",
-      "configurePreset": "pbz",
-      "filter": {
-        "include": {
-          "label": "^modfw$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
-    },
-    {
-      "name": "example",
-      "configurePreset": "example",
-      "filter": {
-        "include": {
-          "label": "^modfw$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
-    }
+    {"name": "palworld", "configurePreset": "palworld", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "pbz", "configurePreset": "pbz", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "example", "configurePreset": "example", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}}
   ],
   "workflowPresets": [
-    {
-      "name": "palworld-check",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "palworld"
-        },
-        {
-          "type": "build",
-          "name": "palworld-check"
-        }
-      ]
-    },
-    {
-      "name": "palworld-release",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "palworld"
-        },
-        {
-          "type": "build",
-          "name": "palworld-release"
-        }
-      ]
-    },
-    {
-      "name": "pbz-check",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "pbz"
-        },
-        {
-          "type": "build",
-          "name": "pbz-check"
-        }
-      ]
-    },
-    {
-      "name": "pbz-release",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "pbz"
-        },
-        {
-          "type": "build",
-          "name": "pbz-begin"
-        },
-        {
-          "type": "build",
-          "name": "pbz-finish"
-        },
-        {
-          "type": "build",
-          "name": "pbz-release"
-        }
-      ]
-    },
-    {
-      "name": "example-check",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "example"
-        },
-        {
-          "type": "build",
-          "name": "example-check"
-        }
-      ]
-    },
-    {
-      "name": "example-release",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "example"
-        },
-        {
-          "type": "build",
-          "name": "example-release"
-        }
-      ]
-    }
+    {"name": "palworld-check", "steps": [{"type": "configure", "name": "palworld"}, {"type": "build", "name": "palworld-check"}]},
+    {"name": "palworld-release", "steps": [{"type": "configure", "name": "palworld"}, {"type": "build", "name": "palworld-release"}]},
+    {"name": "pbz-check", "steps": [{"type": "configure", "name": "pbz"}, {"type": "build", "name": "pbz-check"}]},
+    {"name": "pbz-release", "steps": [{"type": "configure", "name": "pbz"}, {"type": "build", "name": "pbz-begin"}, {"type": "build", "name": "pbz-finish"}, {"type": "build", "name": "pbz-release"}]},
+    {"name": "example-check", "steps": [{"type": "configure", "name": "example"}, {"type": "build", "name": "example-check"}]},
+    {"name": "example-release", "steps": [{"type": "configure", "name": "example"}, {"type": "build", "name": "example-release"}]}
   ]
 }
