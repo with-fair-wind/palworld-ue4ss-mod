@@ -1,8 +1,9 @@
 # Build output
 /build/
 
-# Legacy Palworld checkout until mod.ps1 setup -Migrate
+# Keep legacy checkouts out of the source tree when switching branches.
 /RE-UE4SS/
+/game-configs/*/RE-UE4SS/
 
 # Per-user CMake presets
 CMakeUserPresets.json

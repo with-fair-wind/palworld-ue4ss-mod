@@ -8,7 +8,7 @@
 | 顺序 | 改动 | 验收方式 |
 | --- | --- | --- |
 | 1 | 修复空测试成功及先打包后执行测试的问题 | `tests/framework_tests.ps1` 覆盖空清单、漏注册、禁用、失败及通过，ZIP 目标依赖 `game-check` |
-| 2 | 统一用户入口和依赖选择 | `mod.ps1 list` 可查看所有游戏，锁定的 gitlink 拒绝 `-Ref` 和 `-Update` |
+| 2 | 统一用户入口和依赖选择 | `mod.ps1 list` 可查看所有游戏，`setup` 仅按配置的完整提交初始化依赖 |
 | 3 | 统一 CMake 和版本来源 | 增加 mod 只改游戏清单和 mod 自身文件，DLL 与 ZIP 共用配置版本 |
 | 4 | 分开 mod 包和运行包 | 检查三款配置的普通 ZIP 内容，PBZ 额外核对源码、产物、头文件依赖和完整包 |
 | 5 | 共享稳定的 C++ 原语 | 两个真实 mod 共用参数方向判定和 Windows DLL 固定，方向测试覆盖全部 16 种标志组合 |
@@ -20,15 +20,13 @@
 | 游戏 | 源码检出 | 本轮验证提交 | 构建目录 |
 | --- | --- | --- | --- |
 | [Palworld](../game-configs/Palworld/game.json) | `build/dependencies/Palworld/` | `ed993e5f` | `build/msvc/` |
-| [Example](../game-configs/Example/game.json) | `build/dependencies/Example/` | `ed993e5f` | `build/example/` |
-| [PhantomBladeZero](../game-configs/PhantomBladeZero/game.json) | `game-configs/PhantomBladeZero/RE-UE4SS/` | `1ceefac8` | `build/pbz/` |
+| [Example](../examples/Example/game.json) | `build/dependencies/Example/` | `ed993e5f` | `build/example/` |
+| [PhantomBladeZero](../game-configs/PhantomBladeZero/game.json) | `build/dependencies/PhantomBladeZero/` | `1ceefac8` | `build/pbz/` |
 
-前两行的提交仅记录本轮验证。普通检出可独立升级。PBZ 受父仓库 gitlink 和
-[适配清单](../game-configs/PhantomBladeZero/manifest.json) 双重约束，保留独立的递归校验。
+当前三个配置均在 `game.json` 中锁定完整提交。PBZ 还需与
+[适配清单](../game-configs/PhantomBladeZero/manifest.json) 一致。
 
-- 旧版根目录检出使用 `pwsh mod.ps1 setup -Game Palworld -Migrate` 一次性迁移。检查工作区、
-  子模块、本地历史、关联工作树以及 `build/*/CMakeCache.txt`，同卷改名后重新校验，失败时移回。
-  本轮迁移后，原 `build/msvc` 已重新配置并通过编译和测试。
+- 本地 Palworld 检出已从旧根目录迁移。PBZ 原子模块已在第六批迁入同一依赖目录。
 - 初始化可使用相同提交的本地 Git 对象，子模块也独立克隆。未共享可写工作目录。
   隔离项目中，Demo 复用了已有检出，第二份 Example 自动复用 Demo。将该 Example 单独切换至
   `be802251`，其余四个检出的提交、五个 ZIP 和 PBZ 构建凭据保持不变。
@@ -40,7 +38,7 @@
 - 普通 ZIP 从 DLL 直接写入临时文件，校验后替换成品。`clean` 预览旧版暂存文件，
   `clean -Apply` 只删除默认构建目录中与对应 ZIP 一致的已知文件，不清空目录。
   离线测试覆盖内容不同、未知文件、重复清理与自定义路径拒绝。
-- PBZ 初装与更新共用一个交付脚本。`install` 明确选择完整安装，`deploy` 仅更新两个 DLL。
+- PBZ 初装与更新共用一个交付脚本。`install` 明确选择完整安装，`deploy` 仅更新已有的运行时 DLL 和已登记 mod DLL。
   失败直接传回公共入口。完整运行包保留独立的来源、头文件、产物和恢复凭据检查。
 - 已验证三个默认配置的普通包、PBZ 完整运行包及 31 个隔离交付与恢复场景。
 
@@ -66,7 +64,7 @@ Palworld 在注销前清除回调 ID 并记录失败，PBZ 在成功后清除 ID
 
 ```powershell
 pwsh mod.ps1 new -Game Demo -Mod DemoOne
-pwsh mod.ps1 setup -Game Demo -Ref ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80
+pwsh mod.ps1 setup -Game Demo
 git add game-configs/Demo mods/DemoOne
 pwsh mod.ps1 test -Game Demo
 pwsh mod.ps1 package -Game Demo
@@ -80,6 +78,32 @@ pwsh mod.ps1 package -Game Demo
 均通过 `start_mod` 和 `uninstall_mod` 导出检查。单独打包 DemoTwo 没有重写 DemoOne。
 临时写入错误版本、注入失败的 CTest 后，命令均返回失败，两个成品的 SHA-256 和修改时间保持原值。
 还原测试后全量打包通过，两个 ZIP 的版本、提交与 DLL 哈希和实际构建一致。
+
+## 第六至十批　结构与可复用性
+
+| 批次 | 实施结果 | 验收要点 |
+| --- | --- | --- |
+| 6 | 所有检出统一在 `build/dependencies/<Game>`，移除父仓库子模块和旧迁移开关 | PBZ 主提交、Unreal 和 patternsleuth 提交不变，独立检出均已检查完整性 |
+| 7 | 配置目录只保留声明、适配资源和说明，按交付类型生成 CMake 目标 | 游戏专属策略留在 [PBZ 提供方](../scripts/providers/PhantomBladeZero.ps1)，数据生成器归入 PalworldEditor |
+| 8 | 合并依赖初始化、工具链和构建入口，移除旧部署文件回退逻辑 | 检查每个 mod 的实际编译对象，保留 PBZ 关键头文件的显式最小依赖清单 |
+| 9 | 共用严格的 Windows UTF-8 转换和独立的 [公共测试](../tests/framework_tests.cpp) | PBZ 保留 8192 个 UTF-16 码元的上限，每个 mod 必须单独注册测试 |
+| 10 | [最小示例](../examples/Example) 独立存放，带凭据的运行包随 `mods` 清单扩展 | 测试单包、完整包、启用标记、非法恢复清单和旧版双 DLL 恢复 |
+
+`scripts/` 下的五个公共脚本分别负责配置、依赖、构建、打包和既有运行时部署。
+独立的游戏提供方保留版本、适配和恢复规则。所有日常命令从 `mod.ps1` 进入。
+当前没有共用请求队列和生命周期基类。两款游戏的回调失败处理、快照所有权和恢复条件不同。
+
+## 第十批验收记录
+
+- `pwsh tests/framework_tests.ps1` 通过。三个正式配置的格式和 CTest 通过，共 14 项
+  （Palworld 10 项、PBZ 2 项、Example 2 项，均包含一次 Framework.Common）。
+- 普通隔离工程从空的游戏配置目录开始，生成 DemoOne、追加 DemoTwo，
+  单独打包和全量打包通过。新项目无需修改根 CMake、公共脚本或其他游戏配置。
+- PBZ 隔离工程追加 ExtraTools，原项目保持单 mod。两个工程的完整包分别含 11 和 13 个文件，
+  逐项与运行目录核对。独立包的版本、UE4SS 提交与 DLL 的 SHA-256 一致。
+- `tests/pbz/deploy_tests.ps1` 在单 mod 与双 mod 配置下分别通过 33 项和 34 项场景，
+  包括旧版双 DLL 凭据、未登记的 mod 和额外 DLL 对应的损坏备份条目。
+  两次测试均在隔离夹具中执行，未写入真实游戏安装。
 
 ## 下一步
 

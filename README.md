@@ -6,8 +6,21 @@
 | 游戏 | Mod | 默认构建目录 | 依赖与部署 |
 | --- | --- | --- | --- |
 | [Palworld](game-configs/Palworld/README.md) | PalworldEditor | `build/msvc` | 独立检出，只更新已有运行时与 mod 的两个 DLL |
-| [PhantomBladeZero](game-configs/PhantomBladeZero/BUILD.md) | PBZEditor | `build/pbz` | 父仓库锁定版本，校验凭据，支持初装与恢复 |
-| [Example](game-configs/Example/game.json) | ExampleMod | `build/example` | 最小模板，验证 DLL 导出，不部署 |
+| [PhantomBladeZero](game-configs/PhantomBladeZero/BUILD.md) | PBZEditor | `build/pbz` | 配置与适配清单双重锁定，校验凭据，支持初装与恢复 |
+| [Example](examples/Example/game.json) | ExampleMod | `build/example` | 最小模板，验证 DLL 导出，不部署 |
+
+## 目录职责
+
+| 目录 | 内容 |
+| --- | --- |
+| `game-configs/<Game>/` | 游戏清单、说明、运行时设置与签名资源 |
+| `mods/<Mod>/` | Mod 源码、测试和专属生成工具 |
+| `examples/Example/` | 可独立构建的最小模板，提供 `new` 的默认锁定版本 |
+| `framework/include/modfw/` | 参数检查、参数生命周期、编码转换与 DLL 固定 |
+| `cmake/` | Mod 声明、测试、工具链检查和代码质量目标 |
+| `scripts/` | 由 `mod.ps1` 调用的依赖、配置、构建、打包和交付实现 |
+| `scripts/providers/` | 验证游戏适配基线、组装运行时和处理备份恢复的游戏专属策略 |
+| `build/` | 独立依赖检出、各游戏编译目录、产物和部署备份 |
 
 ## 快速开始
 
@@ -46,12 +59,14 @@ git add game-configs/MyGame mods/MyTools
 pwsh mod.ps1 package -Game MyGame -Mod MyTools
 ```
 
-`new` 从 [ExampleMod](mods/ExampleMod) 生成一份游戏配置、一个 CMake 文件和一个 C++ 入口。
+`new` 从 [ExampleMod](examples/Example) 生成一份游戏配置、一个 CMake 文件和一个 C++ 入口。
 只接受未使用的目录名。提交时把新增文件纳入 Git，格式工具只处理已跟踪的当前 mod 和共享头文件。
 新游戏默认只支持开发与打包，适配文件及部署参数需按游戏实际情况补齐。
 
 `add` 自动写入现有配置的 `mods`，默认版本为 `0.1.0`。已存在的 mod 目录会被拒绝。
-PBZ 等带签发凭据的游戏需同步调整提供方的交付清单，因此不支持自动追加。
+PBZ 也支持 `add`。追加后用 `package -Game PhantomBladeZero -Runtime` 重建完整包。
+首次交付新 mod 需要显式 `install`，日常 `deploy` 会检查所有 DLL 和启用标记均已存在。
+恢复旧备份时只处理备份记录的原始文件集合。
 手动接入已有源码时，在 `mods/<Mod>/` 添加以下 CMake 声明，并在 `game.json` 中登记名称和版本。
 
 ```cmake
@@ -77,7 +92,8 @@ ue4ss_test_exports(MyEditor)
   会在新目录初始化独立检出，不再从主仓库初始化子模块。
 - 游戏或依赖版本发生变化后，保留旧产物并传 `-BuildDirectory build/<新目录>`。后续测试、打包和部署沿用同一目录。
 - `delivery` 默认不启用。`existing-runtime` 需要 `binaryDirectory` 与 `processes`，
-  `verified-runtime` 使用游戏专属校验、组装和恢复流程。详见两个现有配置。
+  `verified-runtime` 需要 `runtimeName`、`manifest.json` 和 `scripts/providers/<Game>.ps1`。
+  `environment` 与 `deployAlias` 可选，用于兼容已有的 CMake 安装路径变量与部署目标。详见两个现有配置。
 
 ## 显式部署
 

@@ -5,7 +5,7 @@ PBZEditor 支持背包数量编辑、物品目录和按名称或 ID 搜索。进
 ## 构建与打包
 
 常用入口为 `pwsh mod.ps1 setup -Game PhantomBladeZero`、`pwsh mod.ps1 test -Game PhantomBladeZero` 和
-`pwsh mod.ps1 package -Game PhantomBladeZero -Runtime`。去掉 `-Runtime` 可生成只含 PBZEditor 的 mod 包。
+`pwsh mod.ps1 package -Game PhantomBladeZero -Runtime`。去掉 `-Runtime` 为每个 mod 生成独立 ZIP，也可追加 `-Mod PBZEditor` 只打包主 mod。
 两种发布方式都先完成凭据校验。旧的 `package-PBZEditor` 目标现在与其他游戏一致，只生成 mod 包。
 以下为等价的手动运行包流程。
 
@@ -23,6 +23,14 @@ pwsh mod.ps1 package -Game PhantomBladeZero -Runtime
 ```
 
 完整运行包位于 `build/pbz/packages/`，组装文件位于 `build/pbz/runtime/PhantomBladeZero/`，构建凭据为 `build/pbz/build-info.json`。
+
+## 追加 Mod
+
+`pwsh mod.ps1 add -Game PhantomBladeZero -Mod ExtraTools` 会生成新目录并登记版本。
+将新增文件加入 Git 后重新执行完整打包。发布凭据验证所有已登记 DLL 和实际编译对象的头文件依赖。
+每个 mod 的 `dlls/main.dll` 和 `enabled.txt` 都会进入运行包。初装包含新增标记，
+日常部署只替换现有 DLL，遇到缺失文件时拒绝写入。旧版双 DLL 恢复凭据仍只恢复原有文件。
+移除 mod 时请保留原备份对应的配置，使用新构建目录，避免误清理暂存文件。
 
 ## 部署与恢复
 

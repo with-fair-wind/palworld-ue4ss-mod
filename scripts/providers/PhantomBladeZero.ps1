@@ -17,6 +17,8 @@ function Get-VerifiedProfile {
         $manifest.sourcePackage.url -notmatch '^https://github.com/KintaroModding/ue4ss/releases/tag/') { throw 'Invalid profile source package.' }
     $config = Get-GameProfile $Root PhantomBladeZero
     $commit = $config.commit
+    if ($config.mods.Keys -contains 'Keybinds' -or $config.mods.Keys -contains 'dwmapi' -or
+        $config.mods.Keys -contains 'UE4SS') { throw 'Reserved runtime name.' }
     if ($config.runtimeName -cne 'PBZEditor') { throw 'Missing PBZEditor runtime identity.' }
     if ($manifest.testedUE4SSCommit -cne $commit) { throw 'Profile tested commit does not match the lock.' }
     $files = @('MemberVariableLayout.ini', 'UE4SS_Signatures/GNatives.lua', 'UE4SS_Signatures/GUObjectArray.lua')
@@ -107,7 +109,15 @@ function Get-VerifiedBuild([string]$Root, [string]$BuildDirectory) {
     return @{ directory=$BuildDirectory; profile=$profile; info=$info }
 }
 
-function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory) {
+# Keep the primary mod in the original slot for pre-migration recovery receipts.
+function Get-PBZMods($Config) {
+    @($Config.runtimeName) + @($Config.mods.Keys | Where-Object { $_ -cne $Config.runtimeName } | Sort-Object)
+}
+function Get-PBZMarkers([string[]]$Names) {
+    foreach ($name in $Names) { "ue4ss/Mods/$name/enabled.txt" }
+}
+function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory, [string[]]$Names) {
+    if (!$Names) { $Names = @(Get-PBZMods (Get-GameProfile $Root PhantomBladeZero)) }
     $source = Join-Path $Root (Get-GameProfile $Root PhantomBladeZero).source
     $bin = Join-Path $BuildDirectory 'Game__Shipping__Win64/bin'
     $files = [ordered]@{
@@ -121,13 +131,17 @@ function Get-PBZRuntimeFiles([string]$Root, [string]$BuildDirectory) {
         'ue4ss/Mods/Keybinds/Scripts/main.lua' = (Join-Path $source 'assets/Mods/Keybinds/Scripts/main.lua')
         'ue4ss/LICENSE-UE4SS.txt' = (Join-Path $source 'LICENSE')
     }
+    foreach ($name in $Names) {
+        $files["ue4ss/Mods/$name/dlls/main.dll"] = Join-Path $bin "$name.dll"
+    }
     return $files
 }
 
 function New-VerifiedRuntime([string]$Root, [string]$BuildDirectory) {
     $build = Get-VerifiedBuild $Root $BuildDirectory
-    $files = Get-PBZRuntimeFiles $Root $build.directory
-    $generated = @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
+    $names = @(Get-PBZMods (Get-GameProfile $Root PhantomBladeZero))
+    $files = Get-PBZRuntimeFiles $Root $build.directory $names
+    $generated = @('ue4ss/Mods/mods.txt') + @(Get-PBZMarkers $names)
     $destination = Join-Path $build.directory 'runtime/PhantomBladeZero'
     $allowed = @($files.Keys) + $generated
     $paths = @($destination) + @($allowed | ForEach-Object { Join-Path $destination $_ }) + @($files.Values)
@@ -209,6 +223,8 @@ function Invoke-VerifiedDelivery {
     $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
     $backupRoot = Join-Path $Root 'build/deploy-backups'
     $profile = Get-VerifiedProfile $Root
+    $config = Get-GameProfile $Root PhantomBladeZero
+    $names = @(Get-PBZMods $config)
     $receipt = $null
     if ($Restore) {
         $receiptPath = [IO.Path]::GetFullPath($Restore)
@@ -216,9 +232,20 @@ function Invoke-VerifiedDelivery {
         if ((Split-Path $backupDirectory -Parent) -ine $backupRoot -or (Split-Path $receiptPath -Leaf) -cne 'receipt.json') { throw 'Restore requires a receipt inside this repository build/deploy-backups/<id>/.' }
         Assert-VerifiedPaths @($receiptPath)
         $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json -AsHashtable
-        if ($receipt.schemaVersion -ne 1 -or $receipt.purpose -cne 'PBZ-delivery' -or $receipt.repository -ine $Root -or
+        if ($receipt.schemaVersion -notin 1,2 -or $receipt.purpose -cne 'PBZ-delivery' -or $receipt.repository -ine $Root -or
             $receipt.mode -cnotin @('install', 'deploy')) { throw 'Invalid delivery receipt.' }
         if ($InstallDirectory -and [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\', '/') -ine $receipt.installDirectory) { throw 'InstallDirectory differs from restore receipt.' }
+        # A later mod addition must never expand the set restored by an older receipt.
+        if ($receipt.schemaVersion -eq 1) {
+            $names = @($config.runtimeName)
+        } else {
+            $subset = @($names | Where-Object { $_ -cin $receipt.mods })
+            if ($receipt.mods -isnot [array] -or $subset -cnotcontains $config.runtimeName -or
+                $subset.Count -ne $receipt.mods.Count -or ($subset -join ',') -cne ($receipt.mods -join ',')) {
+                throw 'Invalid recovery mod list.'
+            }
+            $names = $subset
+        }
         $InstallDirectory = $receipt.installDirectory
         $InitialInstall = $receipt.mode -ceq 'install'
     }
@@ -230,11 +257,13 @@ function Invoke-VerifiedDelivery {
     if ($destination.StartsWith($Root + '\', [StringComparison]::OrdinalIgnoreCase) -and
         -not $InstallDirectory.StartsWith($Root + '\.qa-', [StringComparison]::OrdinalIgnoreCase)) { throw 'Game destination collides with the repository.' }
     if ($Root.StartsWith($InstallDirectory + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Repository is inside game destination.' }
-    $allFiles = Get-PBZRuntimeFiles $Root (Join-Path $Root (Get-GameProfile $Root 'PhantomBladeZero').buildDirectory)
-    $allowed = if ($InitialInstall) { @($allFiles.Keys) + @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt') }
-        else { @('ue4ss/UE4SS.dll', 'ue4ss/Mods/PBZEditor/dlls/main.dll') }
+    $markers = @(Get-PBZMarkers $names)
+    $allFiles = Get-PBZRuntimeFiles $Root (Join-Path $Root $config.buildDirectory) $names
+    $allowed = if ($InitialInstall) { @($allFiles.Keys) + @('ue4ss/Mods/mods.txt') + $markers }
+        else { @('ue4ss/UE4SS.dll') + @($names | ForEach-Object { "ue4ss/Mods/$_/dlls/main.dll" }) }
     $targets = @($allowed | ForEach-Object { Join-Path $destination $_ })
-    $paths = @($executable, $backupRoot, (Join-Path $destination 'ue4ss/Mods/PBZEditor/enabled.txt')) + $targets + @($profile.manifest.files.Keys | ForEach-Object { Join-Path $destination "ue4ss/$_" })
+    $paths = @($executable, $backupRoot) + $targets + @($markers | ForEach-Object { Join-Path $destination $_ }) +
+        @($profile.manifest.files.Keys | ForEach-Object { Join-Path $destination "ue4ss/$_" })
     if ($Restore) {
         if ($receipt.destination -ine $destination -or @($receipt.files).Count -ne $allowed.Count -or
             @(Compare-Object @($receipt.files.path | Sort-Object) @($allowed | Sort-Object)).Count) { throw 'Restore file allowlist mismatch.' }
@@ -281,8 +310,8 @@ function Invoke-VerifiedDelivery {
         }
     }
     if (-not $InitialInstall) {
-        foreach ($relative in @('ue4ss/UE4SS.dll', 'ue4ss/Mods/PBZEditor/dlls/main.dll', 'ue4ss/Mods/PBZEditor/enabled.txt')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $destination $relative) -PathType Leaf)) { throw 'Install the full runtime first, including the PBZEditor enable marker.' }
+        foreach ($relative in ($allowed + $markers)) {
+            if (-not (Test-Path -LiteralPath (Join-Path $destination $relative) -PathType Leaf)) { throw 'Install the full runtime first, including every mod enable marker.' }
         }
     }
     # New-VerifiedRuntime validates dependency, receipt, source hashes and artifacts before staging.
@@ -291,7 +320,7 @@ function Invoke-VerifiedDelivery {
     if (Test-Path -LiteralPath $backupDirectory) { throw 'Backup directory collision.' }
     $receiptPath = Join-Path $backupDirectory 'receipt.json'
     $receipt = @{
-        schemaVersion=1; purpose='PBZ-delivery'; repository=$Root; installDirectory=$InstallDirectory
+        schemaVersion=2; mods=$names; purpose='PBZ-delivery'; repository=$Root; installDirectory=$InstallDirectory
         destination=$destination; mode=$(if ($InitialInstall) { 'install' } else { 'deploy' })
         status='prepared'; createdUtc=[DateTime]::UtcNow.ToString('o'); files=@(); createdDirectories=@(); restoreErrors=@()
     }
@@ -301,7 +330,7 @@ function Invoke-VerifiedDelivery {
     foreach ($relative in $allowed) {
         $target = Join-Path $destination $relative
         $exists = Test-Path -LiteralPath $target
-        if (-not $InitialInstall -and -not $exists) { throw 'Daily deployment requires both originals.' }
+        if (-not $InitialInstall -and -not $exists) { throw 'Daily deployment requires all originals.' }
         $originalHash = if ($exists) { Get-PBZHash $target } else { $null }
         if ($exists) {
             [IO.File]::Copy($target, (Join-Path $backupDirectory "$index.bin"), $false)

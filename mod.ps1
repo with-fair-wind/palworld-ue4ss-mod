@@ -26,7 +26,7 @@ $root = $PSScriptRoot
 . "$root/scripts/game.ps1"
 
 if ($Action -eq 'list') {
-    Get-ChildItem "$root/game-configs/*/game.json" -File | ForEach-Object {
+    Get-GameFiles $root | ForEach-Object {
         $id = $_.Directory.Name
         $config = Get-GameProfile $root $id
         [pscustomobject]@{ Game=$id; Mods=$config.mods.Keys -join ', '; Build=$config.buildDirectory; Delivery=$config.delivery }

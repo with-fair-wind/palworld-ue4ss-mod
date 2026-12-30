@@ -4,7 +4,9 @@ param([Parameter(Mandatory)][string]$EvidenceDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $root 'scripts/providers/PhantomBladeZero.ps1')
-$buildRelative = (Get-GameProfile $root 'PhantomBladeZero').buildDirectory
+$profileConfig = Get-GameProfile $root PhantomBladeZero
+$buildRelative = $profileConfig.buildDirectory
+$modNames = @(Get-PBZMods $profileConfig)
 $fixture = Join-Path $root ('.qa-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $game = Join-Path $fixture 'game space'
 $destination = Join-Path $game 'platform/steam'
@@ -19,7 +21,7 @@ function Save-PBZDeliveryReceipt([hashtable]$Receipt, [string]$Path) {
             throw 'Invalid fixture backup directory.'
         }
         # Cleanup uses only filenames bounded by the operation that created the backup.
-        $count = if ($Receipt.mode -eq 'install') { $runtimeFiles.Count } else { 2 }
+        $count = if ($Receipt.mode -eq 'install') { $runtimeFiles.Count } else { 1 + $modNames.Count }
         $ownedBackups[$dir] = @(for ($i = 0; $i -lt $count; $i++) {
             if ($Receipt.files[$i].existed) { "$i.bin" }
         })
@@ -101,14 +103,16 @@ try {
     Put 'ue4ss/Mods/Other/sentinel.txt' 'keep other mod'
     $otherHash = Get-PBZHash (Join-Path $destination 'ue4ss/Mods/Other/sentinel.txt')
     $runtime = New-VerifiedRuntime $root ''
-    $runtimeFiles = @((Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)).Keys) + @('ue4ss/Mods/mods.txt', 'ue4ss/Mods/PBZEditor/enabled.txt')
+    $runtimeFiles = @((Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)).Keys) + @('ue4ss/Mods/mods.txt') + @(Get-PBZMarkers $modNames)
     foreach ($relative in $runtimeFiles) { $null = $ownedFiles.Add((Join-Path $destination $relative)) }
-    Case 'source staging hashes and exactly two enabled mods' {
+    Case 'source staging hashes and all enabled mods' {
         $map = Get-PBZRuntimeFiles $root (Join-Path $root $buildRelative)
         foreach ($relative in $map.Keys) { Check ((Get-PBZHash (Join-Path $runtime $relative)) -ceq (Get-PBZHash $map[$relative])) "Staging hash $relative" }
         Check (([IO.File]::ReadAllText((Join-Path $runtime 'ue4ss/Mods/mods.txt'))) -ceq "Keybinds : 1`n") 'Unexpected mods.txt'
-        Check ((Get-Item (Join-Path $runtime 'ue4ss/Mods/PBZEditor/enabled.txt')).Length -eq 0) 'Marker is not empty'
-        Check (@(Get-ChildItem (Join-Path $runtime 'ue4ss/Mods') -Directory).Count -eq 2) 'Unexpected mod directory'
+        foreach ($marker in Get-PBZMarkers $modNames) {
+            Check ((Get-Item (Join-Path $runtime $marker)).Length -eq 0) 'Marker is not empty'
+        }
+        Check (@(Get-ChildItem (Join-Path $runtime 'ue4ss/Mods') -Directory).Count -eq (1 + $modNames.Count)) 'Unexpected mod directory'
     }
     Case 'initial install then explicit restore restores absence' {
         $receipt = Invoke-VerifiedDelivery -Root $root -InstallDirectory $game -InitialInstall
@@ -340,8 +344,39 @@ try {
         Check ($script:hit -eq 1 -and $script:restored.Count -eq 1 -and $script:restored[0] -like '*0.bin') 'Wrong rollback subset'
         Assert-Old
     }
-    foreach ($index in @(0, 1)) {
-        Case "malformed daily entry $index refuses entire pair" {
+    Case 'unknown recovery mod cannot expand the write set' {
+        $receipt = Deliver
+        $pristine = Get-Content $receipt -Raw
+        $r = $pristine | ConvertFrom-Json -AsHashtable
+        $r.mods += '../Other'
+        Save-PBZDeliveryReceipt $r $receipt
+        try {
+            Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Invalid recovery mod list' | Out-Null
+            foreach ($file in $r.files) { Assert-PBZFile (Join-Path $destination $file.path) $file.installedHash }
+        } finally { [IO.File]::WriteAllText($receipt, $pristine) }
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
+        Assert-Old
+    }
+    Case 'legacy daily receipt restores only the original DLL pair' {
+        $receipt = Deliver
+        $pristine = Get-Content $receipt -Raw
+        $r = $pristine | ConvertFrom-Json -AsHashtable
+        $r.schemaVersion = 1
+        $r.Remove('mods')
+        $r.files = @($r.files[0],$r.files[1])
+        Save-PBZDeliveryReceipt $r $receipt
+        try {
+            Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
+            Assert-Old
+            foreach ($name in $modNames | Select-Object -Skip 1) {
+                $relative = "ue4ss/Mods/$name/dlls/main.dll"
+                Assert-PBZFile (Join-Path $destination $relative) (Get-PBZHash (Join-Path $runtime $relative))
+            }
+        } finally { [IO.File]::WriteAllText($receipt, $pristine) }
+        Invoke-VerifiedDelivery -Root $root -Restore $receipt | Out-Null
+    }
+    foreach ($index in 0..$modNames.Count) {
+        Case "malformed daily entry $index refuses all replacements" {
             $receipt = Deliver
             $pristine = Get-Content $receipt -Raw
             $r = $pristine | ConvertFrom-Json -AsHashtable
@@ -360,7 +395,7 @@ try {
                     }
                     Save-PBZDeliveryReceipt $r $receipt
                     Expect-Failure { Invoke-VerifiedDelivery -Root $root -Restore $receipt } 'Invalid backup entry|Readback mismatch' | Out-Null
-                    for ($i = 0; $i -lt 2; $i++) {
+                    for ($i = 0; $i -lt $r.files.Count; $i++) {
                         Check ((Get-PBZHash (Join-Path $destination $r.files[$i].path)) -ceq $expected[$i]) 'Malformed receipt changed pair'
                     }
                     Check ($script:writes -eq 0) 'Malformed restore reached target writer'
@@ -401,7 +436,7 @@ try {
         Check (-not (Test-Path $receipt) -and -not (Test-Path (Join-Path $dir '0.bin'))) 'Owned files survived cleanup'
         Remove-FixtureFile $dir $unknown
     }
-    Check ($cases.Count -eq 31) "Unexpected scenario count $($cases.Count)"
+    Check ($cases.Count -eq (32 + $modNames.Count)) "Unexpected scenario count $($cases.Count)"
     Check ((Get-PBZHash (Join-Path $destination 'ue4ss/Mods/Other/sentinel.txt')) -ceq $otherHash) 'Other mod changed'
     Check ((Get-PBZHash $sentinel) -ceq $sentinelHash -and (Get-PBZHash $sourceSentinel) -ceq $sourceHash) 'Outside sentinel changed'
     @{status='PASS'; scenarios=$cases.ToArray(); invocation='pwsh -NoProfile -File tests/pbz/deploy_tests.ps1 -EvidenceDirectory <E>'; game='not touched'} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $EvidenceDirectory 'task-5-deploy-tests.json') -Encoding utf8NoBOM

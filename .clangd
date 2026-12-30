@@ -23,12 +23,12 @@ CompileFlags:
   CompilationDatabase: build/pbz/
 ---
 If:
-  PathMatch: 'mods/ExampleMod/.*'
+  PathMatch: 'examples/Example/.*'
 CompileFlags:
   CompilationDatabase: build/example/
 ---
 If:
-  PathMatch: '(game-configs/[^/]+/)?RE-UE4SS/.*|build/dependencies/.*'
+  PathMatch: 'build/dependencies/.*'
 Diagnostics:
   Suppress: ['*']
   UnusedIncludes: None

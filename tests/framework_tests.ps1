@@ -20,12 +20,12 @@ $stage = 'build/Demo/packages/stage/DemoMod/DemoMod'
 $dirs = @("$stage/dlls",$stage,'build/Demo/packages/stage/DemoMod','build/Demo/packages/stage',
     'build/Demo/packages','build/Demo','build','mods/DemoTwo/src','mods/DemoTwo','runtime/Mods/DemoMod/dlls','runtime/Mods/DemoMod','runtime/Mods','runtime','scripts','bin',
     'game-configs/Demo','game-configs','mods/DemoMod/src','mods/DemoMod',
-    'mods/ExampleMod/src','mods/ExampleMod','mods','Testing/Temporary/LastTestRun','Testing/Temporary','Testing')
+    'examples/Example/src','examples/Example','examples','mods','Testing/Temporary/LastTestRun','Testing/Temporary','Testing')
 $files = @("$stage/dlls/main.dll","$stage/enabled.txt","$stage/other","$stage/build-info.json",
     'build/Demo/packages/DemoMod-v0.1.0.zip','mods/DemoTwo/CMakeLists.txt','mods/DemoTwo/src/dllmain.cpp','mod.ps1','scripts/game.ps1','scripts/deploy.ps1','scripts/package.ps1','bin/deployment-DemoMod.json',
     'bin/UE4SS.dll','bin/DemoMod.dll','runtime/UE4SS.dll','runtime/Mods/DemoMod/dlls/main.dll','runtime/UE4SS-settings.ini',
     'game-configs/Demo/game.json','mods/DemoMod/CMakeLists.txt','mods/DemoMod/src/dllmain.cpp',
-    'mods/ExampleMod/CMakeLists.txt','mods/ExampleMod/src/dllmain.cpp','modfw-tests.txt','CTestTestfile.cmake',
+    'examples/Example/game.json','examples/Example/CMakeLists.txt','examples/Example/src/dllmain.cpp','modfw-tests.txt','CTestTestfile.cmake',
     'Testing/Temporary/LastTestRun/755f85c2723bb39381c7379a604160d8.stamp',
     'Testing/Temporary/CTestCostData.txt','Testing/Temporary/LastTest.log','Testing/Temporary/LastTestsFailed.log')
 if ((Test-Path "$root/build") -and ((Get-Item "$root/build" -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -33,9 +33,9 @@ if ((Test-Path "$root/build") -and ((Get-Item "$root/build" -Force).Attributes -
 }
 $null = New-Item -ItemType Directory -Path $fixture
 try {
-    $null = New-Item -ItemType Directory -Path "$fixture/mods/ExampleMod/src" -Force
-    foreach ($file in 'CMakeLists.txt','src/dllmain.cpp') {
-        Copy-Item -LiteralPath "$root/mods/ExampleMod/$file" -Destination "$fixture/mods/ExampleMod/$file"
+    $null = New-Item -ItemType Directory -Path "$fixture/examples/Example/src" -Force
+    foreach ($file in 'game.json','CMakeLists.txt','src/dllmain.cpp') {
+        Copy-Item -LiteralPath "$root/examples/Example/$file" -Destination "$fixture/examples/Example/$file"
     }
     $null = New-Item -ItemType Directory -Path "$fixture/scripts","$fixture/bin","$fixture/runtime"
     foreach ($file in 'mod.ps1','scripts/game.ps1','scripts/deploy.ps1','scripts/package.ps1') {
@@ -49,12 +49,17 @@ try {
     Assert-Failure { New-GameProfile $fixture Demo DemoMod } 'never overwritten'
     Assert-Failure { New-GameProfile $fixture '../Demo' DemoMod } 'Invalid identifier'
     Assert-Failure { New-GameProfile $fixture Other 'bad-name' } 'Invalid mod target'
+    Assert-Failure { New-GameProfile $fixture Example Extra -Add } 'outside the examples'
+    Assert-Failure { New-GameProfile $fixture Demo DemoModTests -Add } 'Mod target collision'
+    Assert-Failure { New-GameProfile $fixture Demo ModFrameworkTests -Add } 'Invalid mod target'
+    if ($profile.commit -cne (Get-GameProfile $fixture Example).commit) { throw 'Missing template lock' }
     $path = "$fixture/game-configs/Demo/game.json"
     foreach ($case in @(
         @{key='source'; value='../external'; error='checkout path'},
         @{key='buildDirectory'; value='build/../escape'; error='buildDirectory'},
         @{key='mods'; value=@{}; error='Invalid game profile'},
         @{key='mods'; value=@{DemoMod='invalid'}; error='Invalid mod version'},
+        @{key='commit'; value=$null; error='Invalid dependency commit'},
         @{key='commit'; value='main'; error='Invalid dependency commit'}
     )) {
         $original = $profile[$case.key]
