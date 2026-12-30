@@ -35,7 +35,7 @@
 #include <Unreal/UnrealInitializer.hpp>
 #include <common/text_encoding.hpp>
 #include <mod/mod_core.hpp>
-#include <modfw/pin_module.hpp>
+#include <modfw/platform/pin_module.hpp>
 #include <pal_revive/pal_revive.hpp>
 #include <skills/pal_resolution_scheduler.hpp>
 

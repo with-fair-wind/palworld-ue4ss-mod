@@ -12,7 +12,7 @@
 #include <Unreal/UEngine.hpp>
 #include <imgui.h>
 #include <items/item_editor.hpp>
-#include <modfw/pin_module.hpp>
+#include <modfw/platform/pin_module.hpp>
 
 #include "items/item_runtime.hpp"
 #include "items/item_ui.hpp"

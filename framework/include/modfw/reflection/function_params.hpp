@@ -12,8 +12,8 @@
 #include <Unreal/CoreUObject/UObject/Class.hpp>
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
 #include <Unreal/UnrealCoreStructs.hpp>
-#include <modfw/parameter_direction.hpp>
-#include <modfw/parameter_layout.hpp>
+#include <modfw/core/parameter_direction.hpp>
+#include <modfw/core/parameter_layout.hpp>
 
 namespace modfw {
 /**

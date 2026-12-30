@@ -32,7 +32,7 @@ if(WARNINGS_AS_ERRORS)
 endif()
 
 string(REPLACE "\\" "/" MODFW_SOURCE_DIR_NORMALIZED "${SOURCE_DIR}")
-set(MODFW_SOURCE_FILTER "${MODFW_SOURCE_DIR_NORMALIZED}/(mods|examples)/.*")
+set(MODFW_SOURCE_FILTER "${MODFW_SOURCE_DIR_NORMALIZED}/(mods|examples|framework)/.*")
 
 if(NOT WIN32)
     get_filename_component(CLANG_TIDY_DIR "${CLANG_TIDY}" DIRECTORY)
@@ -86,7 +86,7 @@ if(MODFW_COMPILE_COMMANDS_LENGTH GREATER 0)
 
         string(REPLACE "\\" "/" normalized_file "${compile_file}")
         if(normalized_file MATCHES
-                "^${MODFW_SOURCE_DIR_NORMALIZED}/(mods|examples)/.*\\.(cc|cpp|cxx)$")
+                "^${MODFW_SOURCE_DIR_NORMALIZED}/(mods|examples|framework)/.*\\.(cc|cpp|cxx)$")
             list(APPEND MODFW_TIDY_FILES "${compile_file}")
         endif()
     endforeach()

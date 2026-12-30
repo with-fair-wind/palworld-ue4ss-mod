@@ -58,7 +58,7 @@ string(REPLACE "\n" "\",\"" subs "${revisions}")
 string(JSON inputs SET "${inputs}" recursiveSubmodules "[\"${subs}\"]")
 string(JSON inputs SET "${inputs}" sourceFiles "{}")
 set(sources CMakeLists.txt CMakePresets.json .clang-format mods/CMakeLists.txt
-    tests/framework_tests.cpp tools/Delivery.ps1 "game-configs/${UE4SS_GAME}/game.json")
+    tools/Delivery.ps1 "game-configs/${UE4SS_GAME}/game.json")
 set(folders cmake framework)
 foreach(name IN LISTS game_mods)
     list(APPEND folders "mods/${name}")

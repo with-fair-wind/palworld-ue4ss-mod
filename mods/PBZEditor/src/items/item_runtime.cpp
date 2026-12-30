@@ -29,8 +29,8 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/UnrealFlags.hpp>
-#include <modfw/function_params.hpp>
-#include <modfw/utf8.hpp>
+#include <modfw/reflection/function_params.hpp>
+#include <modfw/text/utf8.hpp>
 #undef GetObject
 
 namespace pbz::items {

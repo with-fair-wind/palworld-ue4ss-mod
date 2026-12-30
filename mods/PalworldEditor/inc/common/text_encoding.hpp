@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include <modfw/utf8.hpp>
+#include <modfw/text/utf8.hpp>
 
 namespace text_encoding {
 using modfw::to_utf8;

@@ -4,9 +4,11 @@
  */
 #include <iostream>
 
-#include <modfw/parameter_direction.hpp>
-#include <modfw/parameter_layout.hpp>
-#include <modfw/utf8.hpp>
+#include <modfw/core/parameter_direction.hpp>
+#include <modfw/core/parameter_layout.hpp>
+#ifdef _WIN32
+#include <modfw/text/utf8.hpp>
+#endif
 namespace {
 int failures = 0;
 
@@ -91,11 +93,13 @@ void test_parameter_layout() {
 }
 
 void test_utf8() {
+#ifdef _WIN32
     CHECK(modfw::to_utf8(L"").empty());
     CHECK(modfw::to_utf8(L"ID") == "ID");
     CHECK(modfw::to_utf8(L"\u7269\U0001F409") == "\xE7\x89\xA9\xF0\x9F\x90\x89");
     CHECK(modfw::to_utf8(std::wstring_view{L"a\0b", 3}) == std::string("a\0b", 3));
     CHECK(modfw::to_utf8(std::wstring(1, static_cast<wchar_t>(0xD800))).empty());
+#endif
 }
 
 int main() {

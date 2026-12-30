@@ -46,3 +46,5 @@ ue4ss_add_test(PalworldEditorFishingBoostTests PalworldEditor.FishingBoost
     tests/fishing_boost_tests.cpp)
 ue4ss_add_test(PalworldEditorWaypointTeleportTests PalworldEditor.WaypointTeleport
     tests/waypoint_teleport_tests.cpp)
+
+target_link_libraries(PalworldEditor PRIVATE modfw::platform)
