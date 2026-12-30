@@ -67,7 +67,7 @@ function Invoke-BuildCommand {
 # Both development and verified release builds use the same preset and target semantics.
 function Invoke-GameConfigure {
     param([string]$Game, [string]$BuildDirectory, [switch]$Testing)
-    $arguments = @('--preset', 'ninja-msvc-x64', '-B', $BuildDirectory) + "-DUE4SS_GAME=$Game"
+    $arguments = @('--preset', 'msvc-x64', '-B', $BuildDirectory) + "-DUE4SS_GAME=$Game"
     if ($Testing) { $arguments += '-DBUILD_TESTING=ON' }
     Invoke-BuildCommand -Command cmake -Arguments $arguments
 }
