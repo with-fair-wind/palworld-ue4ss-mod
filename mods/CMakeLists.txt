@@ -21,6 +21,7 @@ else()
     add_dependencies(game-check require-format)
 endif()
 
+set(profile_args "-Droot=${root}" "-Dbuild=${CMAKE_BINARY_DIR}" "-DUE4SS_GAME=${UE4SS_GAME}")
 foreach(mod IN LISTS game_mods)
     string(JSON version GET "${game_json}" mods "${mod}")
     get_property(before GLOBAL PROPERTY MODFW_TEST_NAMES)
@@ -33,6 +34,12 @@ foreach(mod IN LISTS game_mods)
     if(BUILD_TESTING AND "${before}" STREQUAL "${after}")
         message(FATAL_ERROR "No tests registered by ${mod}. Register a test or check its exports.")
     endif()
+    add_custom_target("package-${mod}"
+        COMMAND "${CMAKE_COMMAND}" ${profile_args} "-Dmod=${mod}" "-Ddll=$<TARGET_FILE:${mod}>"
+            "-Dversion_expected=${version}" "-Drevision_expected=${framework_commit}"
+            -P "${root}/cmake/Package.cmake"
+        DEPENDS game-check "${mod}" VERBATIM)
+    add_dependencies(package-mod "package-${mod}")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/objects-${mod}.txt"
         CONTENT "$<JOIN:$<TARGET_OBJECTS:${mod}>,\n>\n")
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/deployment-${mod}.json" CONTENT
