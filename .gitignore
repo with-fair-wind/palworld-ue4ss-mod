@@ -1,8 +1,9 @@
 # Build output
 /build/
 
-# Cloned dependency (fetched by scripts/setup.ps1 — not vendored)
+# Keep legacy checkouts out of the source tree when switching branches.
 /RE-UE4SS/
+/game-configs/*/RE-UE4SS/
 
 # Per-user CMake presets
 CMakeUserPresets.json

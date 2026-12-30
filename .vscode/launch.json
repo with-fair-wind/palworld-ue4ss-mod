@@ -2,11 +2,11 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Attach to Palworld (MSVC)",
+            "name": "Attach to game (MSVC)",
             "type": "cppvsdbg",
             "request": "attach",
             "processId": "${command:pickProcess}",
-            "symbolSearchPath": "${workspaceFolder}\\build\\msvc\\Game__Shipping__Win64\\bin",
+            "symbolSearchPath": "${command:cmake.buildDirectory}\\Game__Shipping__Win64\\bin",
             "requireExactSource": true,
             "logging": {
                 "engineLogging": false,

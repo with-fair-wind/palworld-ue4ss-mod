@@ -50,7 +50,7 @@ Checks: >
   -readability-suspicious-call-argument
 
 WarningsAsErrors: ''
-HeaderFilterRegex: '(^|.*[/\\])mods[/\\].*\.(h|hpp|hxx)$'
+HeaderFilterRegex: '(^|.*[/\\])(mods|framework|examples)[/\\].*\.(h|hpp|hxx)$'
 FormatStyle: file
 UseColor: true
 

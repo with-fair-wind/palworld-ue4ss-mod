@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "ue4ss": {
+    "commit": "ed993e5fd2c0a2ee43f308a41d2ca1706cb64a80"
+  },
+  "mods": {
+    "ExampleMod": "0.1.0",
+    "FrameworkExample": "0.1.0"
+  }
+}

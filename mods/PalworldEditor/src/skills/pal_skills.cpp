@@ -28,6 +28,8 @@
 #include <Unreal/UObjectGlobals.hpp>
 #include <common/text_encoding.hpp>
 #include <game/pal_game.hpp>
+#include <modfw/core/frame_budget.hpp>
+#include <modfw/reflection/property.hpp>
 #include <skills/pal_skills.hpp>
 
 using namespace RC;
@@ -474,7 +476,7 @@ auto PalSkillGateway::read_state(const skill_editor::SkillTarget target)
         passiveArray == nullptr ? nullptr : CastField<FNameProperty>(passiveArray->GetInner());
     if (pal_game::has_exact_parameter_count(passiveFunction, 1) &&
         pal_game::is_return_parameter(passiveArray) && passiveElement != nullptr &&
-        !(!!(passiveArray->GetArrayFlags() & EArrayPropertyFlags::UsesMemoryImageAllocator))) {
+        modfw::is_heap_array(passiveArray) && passiveElement->GetElementSize() == sizeof(FName)) {
         pal_game::FunctionParams params{passiveFunction};
         pal->ProcessEvent(passiveFunction, params.data());
         FScriptArrayHelper_InContainer values{passiveArray, params.data()};
@@ -502,8 +504,9 @@ auto PalSkillGateway::read_state(const skill_editor::SkillTarget target)
     pal = to_pal(target);
     if (pal != nullptr && pal_game::has_exact_parameter_count(activeFunction, 1) &&
         pal_game::is_return_parameter(activeArray) && activeElement != nullptr &&
-        activeUnderlying != nullptr && activeUnderlying->IsInteger() &&
-        !(!!(activeArray->GetArrayFlags() & EArrayPropertyFlags::UsesMemoryImageAllocator))) {
+        modfw::is_heap_array(activeArray) &&
+        modfw::matches_integral_property<std::uint16_t>(activeUnderlying) &&
+        activeElement->GetElementSize() == sizeof(EPalWazaID)) {
         pal_game::FunctionParams params{activeFunction};
         pal->ProcessEvent(activeFunction, params.data());
         FScriptArrayHelper_InContainer values{activeArray, params.data()};
@@ -715,12 +718,10 @@ auto PalSkillGateway::rewrite_active(const skill_editor::SkillTarget target,
 auto PalSkillGateway::load_passive_skill_metadata_batch(
     const std::span<const std::string> ids, const std::size_t maxItems,
     const std::chrono::microseconds budget) const -> skill_editor::PassiveSkillMetadataBatchResult {
-    using clock = std::chrono::steady_clock;
-    const auto startedAt = clock::now();
+    const modfw::FrameBudget frame{budget};
     skill_editor::PassiveSkillMetadataBatchResult result;
-    const auto finish = [&result, startedAt] {
-        result.elapsed =
-            std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - startedAt);
+    const auto finish = [&result, &frame] {
+        result.elapsed = std::chrono::duration_cast<std::chrono::microseconds>(frame.elapsed());
     };
 
     if (ids.empty() || maxItems == 0) {
@@ -804,7 +805,7 @@ auto PalSkillGateway::load_passive_skill_metadata_batch(
             }
         }
 
-        if (clock::now() - startedAt >= budget) {
+        if (frame.expired()) {
             break;
         }
     }

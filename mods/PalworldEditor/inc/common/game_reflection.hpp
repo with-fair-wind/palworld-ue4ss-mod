@@ -18,108 +18,26 @@
 #include <Unreal/CoreUObject/UObject/UnrealType.hpp>
 #include <Unreal/UObject.hpp>
 #include <Unreal/UnrealCoreStructs.hpp>
-#include <common/parameter_direction.hpp>
+#include <modfw/reflection/function_params.hpp>
+#include <modfw/reflection/property.hpp>
 
 namespace pal_game {
 /** @brief 主玩家背包数据对象的 Unreal 类名。 */
 inline constexpr const TCHAR* kInventoryClassName = STR("PalPlayerInventoryData");
 
-/**
- * @brief 对 UObject 观察指针执行轻量有效性检查。
- * @param[in] obj 待检查的非拥有 UObject 指针。
- * @retval true 指针非空且仍能取得类元数据。
- * @retval false 指针为空或对象的类元数据已经失效。
- * @warning 本检查不能延长对象生命周期，也不能保证对象在后续帧仍然有效。
+/** @brief Check the class pointer on this game-thread call only.
+ * @param[in] obj Borrowed Unreal object.
+ * @return True if the object has class metadata.
  */
-inline auto is_valid(RC::Unreal::UObject* obj) -> bool {
-    return obj != nullptr && obj->GetClassPrivate() != nullptr;
+[[nodiscard]] inline auto is_valid(RC::Unreal::UObject* obj) -> bool {
+    return modfw::has_class(obj);
 }
 
-/**
- * @brief RAII 包装 UFunction 参数缓冲区（构造时 InitializeStruct、析构时 DestroyStruct）。
- * @details function 为 null 时为空操作；data() 返回的内存仅在本对象存活期间有效。
- */
-class FunctionParams final {
-public:
-    explicit FunctionParams(RC::Unreal::UFunction* function)
-        : function_{function},
-          storage_(function == nullptr ? 0U : static_cast<std::size_t>(function->GetParmsSize())) {
-        if (function_ != nullptr) {
-            function_->InitializeStruct(storage_.data());
-        }
-    }
-
-    FunctionParams(const FunctionParams&) = delete;
-    auto operator=(const FunctionParams&) -> FunctionParams& = delete;
-    FunctionParams(FunctionParams&&) = delete;
-    auto operator=(FunctionParams&&) -> FunctionParams& = delete;
-
-    ~FunctionParams() {
-        if (function_ != nullptr) {
-            function_->DestroyStruct(storage_.data());
-        }
-    }
-
-    [[nodiscard]] auto data() noexcept -> void* {
-        return storage_.data();
-    }
-
-private:
-    RC::Unreal::UFunction* function_{};
-    std::vector<std::byte> storage_;
-};
-
-/** @brief 检查 UFunction 的全部 CPF_Parm 属性数量是否精确匹配。 */
-[[nodiscard]] inline auto has_exact_parameter_count(RC::Unreal::UFunction* function,
-                                                    const std::size_t expected) -> bool {
-    if (function == nullptr) {
-        return false;
-    }
-    std::size_t count{};
-    for (auto* property : RC::Unreal::TFieldRange<RC::Unreal::FProperty>(
-             function, RC::Unreal::EFieldIterationFlags::IncludeDeprecated)) {
-        if (property->HasAnyPropertyFlags(RC::Unreal::CPF_Parm)) {
-            ++count;
-        }
-    }
-    return count == expected;
-}
-
-/**
- * @brief 判断属性是否是输入参数。
- * @details 委托 @ref parameter_direction.hpp 的纯标志判定；`const T&` 同时带
- *          CPF_ConstParm/CPF_ReferenceParm/CPF_OutParm 时仍判为只读输入。
- */
-[[nodiscard]] inline auto is_input_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr && is_input_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                                                     property->HasAnyPropertyFlags(CPF_OutParm),
-                                                     property->HasAnyPropertyFlags(CPF_ConstParm),
-                                                     property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
-
-/**
- * @brief 判断属性是否是非 const 非返回值输出参数。
- * @details `const T&`（同时带 CPF_ConstParm 与 CPF_OutParm）是只读输入，不得当作可写输出。
- */
-[[nodiscard]] inline auto is_output_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr &&
-           is_output_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                               property->HasAnyPropertyFlags(CPF_OutParm),
-                               property->HasAnyPropertyFlags(CPF_ConstParm),
-                               property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
-
-/** @brief 判断属性是否是函数返回值。 */
-[[nodiscard]] inline auto is_return_parameter(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    return property != nullptr &&
-           is_return_direction(property->HasAnyPropertyFlags(CPF_Parm),
-                               property->HasAnyPropertyFlags(CPF_OutParm),
-                               property->HasAnyPropertyFlags(CPF_ConstParm),
-                               property->HasAnyPropertyFlags(CPF_ReturnParm));
-}
+using modfw::FunctionParams;
+using modfw::has_exact_parameter_count;
+using modfw::is_input_parameter;
+using modfw::is_output_parameter;
+using modfw::is_return_parameter;
 
 /**
  * @brief 校验结构体属性的身份与大小。
@@ -134,11 +52,7 @@ private:
 [[nodiscard]] inline auto matches_struct_identity(RC::Unreal::FStructProperty* property,
                                                   const wchar_t* structName,
                                                   const std::size_t expectedSize) -> bool {
-    if (property == nullptr) {
-        return false;
-    }
-    const auto* const structObject = property->GetStruct().Get();
-    return structObject != nullptr && structObject->GetName() == structName &&
+    return modfw::has_struct_name(property, structName) &&
            static_cast<std::size_t>(property->GetElementSize()) == expectedSize;
 }
 
@@ -146,34 +60,6 @@ private:
 [[nodiscard]] inline auto object_full_name(RC::Unreal::UObject* object) -> std::wstring {
     return is_valid(object) ? std::wstring{object->GetFullName()} : std::wstring{};
 }
-
-namespace detail {
-/** @brief 检查整数 C++ 类型是否与具体 Unreal 数值属性类型精确对应。 */
-template <typename T>
-[[nodiscard]] inline auto matches_integral_property(RC::Unreal::FProperty* property) -> bool {
-    using namespace RC::Unreal;
-    using Value = std::remove_cv_t<T>;
-    if constexpr (std::is_same_v<Value, std::int8_t>) {
-        return CastField<FInt8Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint8_t>) {
-        return CastField<FByteProperty>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int16_t>) {
-        return CastField<FInt16Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint16_t>) {
-        return CastField<FUInt16Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int32_t>) {
-        return CastField<FIntProperty>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint32_t>) {
-        return CastField<FUInt32Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::int64_t>) {
-        return CastField<FInt64Property>(property) != nullptr;
-    } else if constexpr (std::is_same_v<Value, std::uint64_t>) {
-        return CastField<FUInt64Property>(property) != nullptr;
-    } else {
-        return false;
-    }
-}
-}  // namespace detail
 
 /**
  * @brief 从对象实际类链调用一个无输入参数、返回指定受支持类型的函数。
@@ -213,7 +99,7 @@ template <typename T>
         return property->GetPropertyValueInContainer(params.data());
     } else if constexpr (std::is_integral_v<T>) {
         auto* const property = CastField<FNumericProperty>(returnProperty);
-        if (property == nullptr || !detail::matches_integral_property<T>(property)) {
+        if (property == nullptr || !modfw::matches_integral_property<T>(property)) {
             return std::nullopt;
         }
         FunctionParams params{function};

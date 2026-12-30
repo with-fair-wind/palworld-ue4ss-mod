@@ -1,0 +1,24 @@
+{
+  "mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/dllmain.cpp.obj": [
+    "framework/include/modfw/platform/pin_module.hpp",
+    "mods/PBZEditor/inc/items/item_editor.hpp",
+    "mods/PBZEditor/src/items/item_runtime.hpp",
+    "framework/include/modfw/runtime/hook.hpp"
+  ],
+  "mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/items/item_runtime.cpp.obj": [
+    "framework/include/modfw/core/parameter_direction.hpp",
+    "framework/include/modfw/core/parameter_layout.hpp",
+    "framework/include/modfw/reflection/function_params.hpp",
+    "framework/include/modfw/text/utf8.hpp",
+    "mods/PBZEditor/inc/items/item_editor.hpp",
+    "mods/PBZEditor/src/items/item_runtime.hpp",
+    "framework/include/modfw/core/frame_budget.hpp",
+    "framework/include/modfw/reflection/property.hpp"
+  ],
+  "mods/PBZEditor/CMakeFiles/PBZEditor.dir/src/items/item_ui.cpp.obj": [
+    "mods/PBZEditor/inc/items/item_editor.hpp"
+  ],
+  "mods/PBZEditor/CMakeFiles/PBZItemTests.dir/tests/item_tests.cpp.obj": [
+    "mods/PBZEditor/inc/items/item_editor.hpp"
+  ]
+}

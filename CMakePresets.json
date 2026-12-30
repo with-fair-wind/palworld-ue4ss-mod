@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "cmakeMinimumRequired": {
     "major": 3,
     "minor": 26,
@@ -7,18 +7,19 @@
   },
   "configurePresets": [
     {
-      "name": "ninja-msvc-x64",
-      "displayName": "Ninja + MSVC (x64)",
+      "name": "msvc-x64",
+      "displayName": "MSVC x64 (custom game, specify -B and UE4SS_GAME)",
       "description": "Configure with the Ninja generator using the MSVC x64 toolchain. Run from an 'x64 Native Tools Command Prompt for VS 2022' (or VS Developer PowerShell) so cl.exe/ninja are on PATH.",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/msvc",
+      "binaryDir": "${sourceDir}/build/custom",
       "cacheVariables": {
         "UE4SS_VERSION_CHECK": "OFF",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_BUILD_TYPE": "Game__Shipping__Win64",
         "CMAKE_C_COMPILER": "cl.exe",
         "CMAKE_CXX_COMPILER": "cl.exe",
-        "CMAKE_ASM_MASM_COMPILER": "ml64.exe"
+        "CMAKE_ASM_MASM_COMPILER": "ml64.exe",
+        "BUILD_TESTING": "ON"
       },
       "architecture": {
         "value": "x64",
@@ -28,24 +29,59 @@
         "value": "v143",
         "strategy": "external"
       }
+    },
+    {
+      "name": "palworld",
+      "displayName": "Palworld",
+      "inherits": "msvc-x64",
+      "binaryDir": "${sourceDir}/build/msvc",
+      "cacheVariables": {
+        "UE4SS_GAME": "Palworld"
+      }
+    },
+    {
+      "name": "pbz",
+      "displayName": "PhantomBladeZero",
+      "inherits": "msvc-x64",
+      "binaryDir": "${sourceDir}/build/pbz",
+      "cacheVariables": {
+        "UE4SS_GAME": "PhantomBladeZero"
+      }
+    },
+    {
+      "name": "example",
+      "displayName": "Example",
+      "inherits": "msvc-x64",
+      "binaryDir": "${sourceDir}/build/example",
+      "cacheVariables": {
+        "UE4SS_GAME": "Example"
+      }
     }
   ],
   "buildPresets": [
-    {
-      "name": "ninja-msvc-x64",
-      "configurePreset": "ninja-msvc-x64",
-      "jobs": 0,
-      "targets": [
-        "UE4SS",
-        "PalworldEditor"
-      ]
-    },
-    {
-      "name": "deploy",
-      "configurePreset": "ninja-msvc-x64",
-      "targets": [
-        "deploy"
-      ]
-    }
+    {"name": "palworld", "configurePreset": "palworld", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "palworld-check", "configurePreset": "palworld", "jobs": 4, "targets": ["game-check"]},
+    {"name": "palworld-release", "configurePreset": "palworld", "jobs": 4, "targets": ["package-mod"]},
+    {"name": "pbz", "configurePreset": "pbz", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "pbz-check", "configurePreset": "pbz", "jobs": 4, "targets": ["game-check"]},
+    {"name": "pbz-release", "configurePreset": "pbz", "jobs": 4, "targets": ["package-mod", "package-runtime"]},
+    {"name": "example", "configurePreset": "example", "jobs": 4, "targets": ["game-mods", "game-tests"]},
+    {"name": "example-check", "configurePreset": "example", "jobs": 4, "targets": ["game-check"]},
+    {"name": "example-release", "configurePreset": "example", "jobs": 4, "targets": ["package-mod"]},
+    {"name": "pbz-begin", "configurePreset": "pbz", "jobs": 4, "targets": ["release-begin"]},
+    {"name": "pbz-finish", "configurePreset": "pbz", "jobs": 4, "targets": ["release-finish"]}
+  ],
+  "testPresets": [
+    {"name": "palworld", "configurePreset": "palworld", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "pbz", "configurePreset": "pbz", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "example", "configurePreset": "example", "filter": {"include": {"label": "^modfw$"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}}
+  ],
+  "workflowPresets": [
+    {"name": "palworld-check", "steps": [{"type": "configure", "name": "palworld"}, {"type": "build", "name": "palworld-check"}]},
+    {"name": "palworld-release", "steps": [{"type": "configure", "name": "palworld"}, {"type": "build", "name": "palworld-release"}]},
+    {"name": "pbz-check", "steps": [{"type": "configure", "name": "pbz"}, {"type": "build", "name": "pbz-check"}]},
+    {"name": "pbz-release", "steps": [{"type": "configure", "name": "pbz"}, {"type": "build", "name": "pbz-begin"}, {"type": "build", "name": "pbz-finish"}, {"type": "build", "name": "pbz-release"}]},
+    {"name": "example-check", "steps": [{"type": "configure", "name": "example"}, {"type": "build", "name": "example-check"}]},
+    {"name": "example-release", "steps": [{"type": "configure", "name": "example"}, {"type": "build", "name": "example-release"}]}
   ]
 }
